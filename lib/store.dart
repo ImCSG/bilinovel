@@ -140,6 +140,7 @@ class AppState extends ChangeNotifier {
       ReaderMode.values[(_prefs.getInt('readerMode') ?? 0).clamp(0, 2).toInt()];
   double get brightness =>
       (_prefs.getDouble('brightness') ?? 1.0).clamp(0.3, 1.0).toDouble();
+  bool get tapToTurn => _prefs.getBool('tapToTurn') ?? true;
 
   List<Novel> get shelf =>
       _shelf.values.toList()..sort((a, b) {
@@ -909,6 +910,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> setBrightness(double value) async {
     await _prefs.setDouble('brightness', value.clamp(0.3, 1.0).toDouble());
+    notifyListeners();
+  }
+
+  Future<void> setTapToTurn(bool value) async {
+    await _prefs.setBool('tapToTurn', value);
     notifyListeners();
   }
 }

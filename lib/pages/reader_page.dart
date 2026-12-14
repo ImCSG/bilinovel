@@ -785,8 +785,12 @@ class _ReaderPageState extends State<ReaderPage> {
         final horizontal = state.readerMode == ReaderMode.horizontal;
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onTapUp: (details) =>
-              _handleReaderTap(details.localPosition, size, state.readerMode),
+          onTapUp: (details) => _handleReaderTap(
+            details.localPosition,
+            size,
+            state.readerMode,
+            state.tapToTurn,
+          ),
           child: PageView.builder(
             key: ValueKey(_layoutKey),
             controller: controller,
@@ -801,7 +805,16 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  void _handleReaderTap(Offset pos, Size size, ReaderMode mode) {
+  void _handleReaderTap(
+    Offset pos,
+    Size size,
+    ReaderMode mode,
+    bool tapToTurn,
+  ) {
+    if (!tapToTurn) {
+      setState(() => _chromeVisible = !_chromeVisible);
+      return;
+    }
     if (mode == ReaderMode.horizontal) {
       if (pos.dx < size.width * 0.28) {
         _turnPage(-1);
@@ -1588,11 +1601,55 @@ class _ReaderSettingsSheet extends StatelessWidget {
             Text(
               state.readerMode == ReaderMode.scroll
                   ? '连续滚动阅读，点击正文可隐藏/显示菜单'
-                  : state.readerMode == ReaderMode.horizontal
-                      ? '左右滑动翻页；点屏幕左右两侧翻页，点中间隐藏/显示菜单'
-                      : '上下滑动翻页；点屏幕上下两侧翻页，点中间隐藏/显示菜单',
+                  : state.tapToTurn
+                      ? state.readerMode == ReaderMode.horizontal
+                          ? '左右滑动翻页；点屏幕左右两侧翻页，点中间隐藏/显示菜单'
+                          : '上下滑动翻页；点屏幕上下两侧翻页，点中间隐藏/显示菜单'
+                      : '点击翻页已关闭；左右/上下滑动仍可翻页，点击屏幕显示/隐藏菜单',
               style: serif(size: 10.5, color: kInkFaint, height: 1.5),
             ),
+            if (state.readerMode != ReaderMode.scroll) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: kPaper,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: kLine),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '点击翻页',
+                            style: serif(size: 13.5, color: kInk),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '关闭后点按屏幕只会显示或隐藏菜单',
+                            style: serif(size: 10.5, color: kInkFaint),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Transform.scale(
+                      scale: 0.86,
+                      child: Switch(
+                        value: state.tapToTurn,
+                        onChanged: (v) => state.setTapToTurn(v),
+                        activeColor: kPaper,
+                        activeTrackColor: kInk,
+                        inactiveThumbColor: kPaper,
+                        inactiveTrackColor: kLine,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             _SettingRow(
               label: '字号',
