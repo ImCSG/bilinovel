@@ -4,7 +4,8 @@ import '../api.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
-import '../widgets/bookshelf.dart';
+import '../wenku_shelf/archive_carousel.dart';
+import '../wenku_shelf/shim.dart';
 import '../widgets/common.dart';
 import 'detail_page.dart';
 import 'search_page.dart';
@@ -192,9 +193,23 @@ class _DiscoverPageState extends State<DiscoverPage> {
               else ...[
                 const SizedBox(height: 10),
                 if (carouselBooks.isNotEmpty && _weekHot.isNotEmpty)
-                  BookshelfCarousel(
-                    books: carouselBooks,
-                    onTap: _openDetail,
+                  ArchiveFileCarousel(
+                    key: ValueKey(
+                      'discover-shelf-${carouselBooks.map((n) => n.id).join('-')}',
+                    ),
+                    books: [
+                      for (final novel in carouselBooks)
+                        ShelfBook.fromNovel(novel),
+                    ],
+                    animateEntrance: true,
+                    onOpen: (book, heroTag) {
+                      final match = carouselBooks.where(
+                        (novel) => novel.id == book.id,
+                      );
+                      if (match.isNotEmpty) {
+                        _openDetail(match.first);
+                      }
+                    },
                   ),
                 if (_today.isNotEmpty) ...[
                   const SizedBox(height: 8),

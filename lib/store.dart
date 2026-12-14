@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -69,6 +70,8 @@ class ReadingProgress {
       );
 }
 
+enum SyncStatus { idle, syncing, ok, error }
+
 class AppState extends ChangeNotifier {
   AppState._(this._prefs);
 
@@ -77,6 +80,41 @@ class AppState extends ChangeNotifier {
 
   late final Map<int, Novel> _shelf = {};
   late final Map<int, ReadingProgress> _progress = {};
+
+  // ---- 云同步状态 ----
+  static const int _progressDebounceMs = 3000;
+  static const int _shelfDebounceMs = 600;
+
+  /// articleid -> 云书架 caseid（删除远端条目时必需）。
+  final Map<int, int> _caseIds = {};
+
+  /// articleid -> 云书架 classid（更新进度时保留原分类）。
+  final Map<int, int> _classIds = {};
+
+  /// articleid -> 最近一次成功上传的本地进度时间戳（毫秒），避免重复上传。
+  final Map<int, int> _uploadedMs = {};
+
+  /// 本地已删除、等待同步到云端的 articleid（删除失败会在下次同步重试，避免远端条目复活）。
+  final Set<int> _pendingDeletes = {};
+
+  final Set<int> _pendingProgress = {};
+  final Set<int> _pendingAdds = {};
+  Timer? _progressTimer;
+  Timer? _shelfTimer;
+
+  SyncStatus _syncStatus = SyncStatus.idle;
+  DateTime? _lastSyncAt;
+  String? _syncError;
+
+  Future<void>? _activeSync;
+  bool _syncQueued = false;
+  int _sessionEpoch = 0;
+
+  SyncStatus get syncStatus => _syncStatus;
+  DateTime? get lastSyncAt => _lastSyncAt;
+  String? get syncError => _syncError;
+  int? caseIdFor(int articleId) => _caseIds[articleId];
+  int? classIdFor(int articleId) => _classIds[articleId];
 
   String get uname => _prefs.getString('uname') ?? '';
   bool get loggedIn => (api.token ?? '').isNotEmpty;
@@ -123,11 +161,15 @@ class AppState extends ChangeNotifier {
         });
       } catch (_) {}
     }
+    state._loadCloudState();
     if (state.loggedIn) {
-      // 后台静默刷新用户信息，失败不影响启动
-      try {
-        await state.refreshUserInfo();
-      } catch (_) {}
+      // 不阻塞首屏：并行静默刷新用户信息与后台云同步，失败均不影响启动
+      unawaited(() async {
+        try {
+          await state.refreshUserInfo();
+        } catch (_) {}
+      }());
+      unawaited(state.syncCloud());
     }
     return state;
   }
@@ -139,11 +181,24 @@ class AppState extends ChangeNotifier {
   Future<void> addToShelf(Novel novel) async {
     _shelf[novel.id] = novel;
     await _saveShelf();
+    if (_pendingDeletes.remove(novel.id)) {
+      await _persistPendingDeletes();
+    }
+    if (!loggedIn) return;
+    _pendingProgress.remove(novel.id);
+    _pendingAdds.add(novel.id);
+    _scheduleShelfFlush();
   }
 
   Future<void> removeFromShelf(int id) async {
     _shelf.remove(id);
     await _saveShelf();
+    _pendingAdds.remove(id);
+    _pendingProgress.remove(id);
+    if (!loggedIn) return;
+    _pendingDeletes.add(id);
+    await _persistPendingDeletes();
+    _scheduleShelfFlush();
   }
 
   Future<void> _saveShelf() async {
@@ -154,10 +209,36 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _saveProgressToPrefs() async {
+    await _prefs.setString(
+      'progress',
+      jsonEncode(_progress.map((k, v) => MapEntry('$k', v.toJson()))),
+    );
+  }
+
   Future<void> login(String uname, String pass) async {
-    final token = await api.login(uname.trim(), pass);
+    final trimmed = uname.trim();
+    final oldUname = this.uname;
+    final token = await api.login(trimmed, pass);
     await _prefs.setString('token', token);
-    await _prefs.setString('uname', uname.trim());
+    await _prefs.setString('uname', trimmed);
+    _sessionEpoch++;
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _shelfTimer?.cancel();
+    _shelfTimer = null;
+    _pendingProgress.clear();
+    _pendingAdds.clear();
+    if (oldUname.isNotEmpty && oldUname != trimmed) {
+      // 同一设备切换账号：清掉上一个账号的映射/删除队列，本地书架保留
+      _clearCloudAccountState();
+      await _persistCloudMaps();
+      await _persistPendingDeletes();
+      await _prefs.remove('lastSyncAt');
+    }
+    _syncQueued = false;
+    _syncStatus = SyncStatus.idle;
+    _syncError = null;
     userInfo = await api.getUserInfo();
     notifyListeners();
   }
@@ -173,11 +254,30 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     await api.logout();
+    _sessionEpoch++;
     api.token = null;
     userInfo = null;
     await _prefs.remove('token');
     await _prefs.remove('uname');
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _shelfTimer?.cancel();
+    _shelfTimer = null;
+    _pendingProgress.clear();
+    _pendingAdds.clear();
+    _syncQueued = false;
+    _clearCloudAccountState();
+    await _persistCloudMaps();
+    await _persistPendingDeletes();
+    await _prefs.remove('lastSyncAt');
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _progressTimer?.cancel();
+    _shelfTimer?.cancel();
+    super.dispose();
   }
 
   int get progressCount => _progress.length;
@@ -186,11 +286,586 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveProgress(int articleId, ReadingProgress progress) async {
     _progress[articleId] = progress;
-    await _prefs.setString(
-      'progress',
-      jsonEncode(_progress.map((k, v) => MapEntry('$k', v.toJson()))),
-    );
+    await _saveProgressToPrefs();
     notifyListeners();
+    // 只同步书架中的书：bookcase/add 会把书加进云书架，未收藏的书不主动推。
+    if (loggedIn && _shelf.containsKey(articleId)) {
+      _pendingProgress.add(articleId);
+      _scheduleProgressFlush();
+    }
+  }
+
+  // ==================== 云书架同步 ====================
+
+  /// 手动/全量同步：拉取远端书架并与本地合并，再把本地新增/较新进度上传。
+  /// 不会抛出异常，结果通过 [syncStatus]/[syncError] 暴露，并通知监听者。
+  Future<void> syncCloud() async {
+    if (!loggedIn) {
+      _syncStatus = SyncStatus.idle;
+      _syncError = null;
+      notifyListeners();
+      return;
+    }
+    if (_activeSync != null) {
+      _syncQueued = true;
+      await _activeSync;
+      return;
+    }
+    final future = _runSyncLoop();
+    _activeSync = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_activeSync, future)) _activeSync = null;
+    }
+  }
+
+  /// 供 UI 手动同步调用；返回是否成功。
+  Future<bool> syncNow() async {
+    if (!loggedIn) return false;
+    await syncCloud();
+    return _syncStatus == SyncStatus.ok;
+  }
+
+  Future<void> _runSyncLoop() async {
+    do {
+      _syncQueued = false;
+      await _syncOnce();
+    } while (_syncQueued && loggedIn);
+  }
+
+  bool _isSameSession(int epoch) => loggedIn && epoch == _sessionEpoch;
+
+  String _syncErrorText(Object e) {
+    if (e is ApiException) {
+      return e.isAuthError ? '登录已失效，请重新登录' : e.message;
+    }
+    return '同步失败，请稍后重试';
+  }
+
+  Future<void> _syncOnce() async {
+    if (!loggedIn) return;
+    final epoch = _sessionEpoch;
+    _syncStatus = SyncStatus.syncing;
+    _syncError = null;
+    notifyListeners();
+    var hadError = false;
+    String? firstError;
+    try {
+      // 1. 拉取远端书架
+      final remote = await api.getBookshelf();
+      if (!_isSameSession(epoch)) return;
+      final remoteById = <int, BookshelfItem>{};
+      for (final item in remote) {
+        if (item.articleId > 0) remoteById[item.articleId] = item;
+      }
+      _updateMappingsFrom(remote);
+
+      // 2. 先处理挂起的远端删除，避免已删除的书被合并回来
+      for (final id in _pendingDeletes.toList()) {
+        if (_shelf.containsKey(id)) {
+          _pendingDeletes.remove(id);
+          continue;
+        }
+        try {
+          final caseId = _caseIds[id] ?? remoteById[id]?.caseId ?? 0;
+          if (caseId > 0) {
+            await api.deleteFromBookshelf(caseId);
+            if (!_isSameSession(epoch)) return;
+          }
+          _pendingDeletes.remove(id);
+          _caseIds.remove(id);
+          _classIds.remove(id);
+          _uploadedMs.remove(id);
+          remoteById.remove(id);
+        } on ApiException catch (e) {
+          if (!_isSameSession(epoch)) return;
+          if (e.isAuthError) {
+            _syncStatus = SyncStatus.error;
+            _syncError = '登录已失效，请重新登录';
+            notifyListeners();
+            return;
+          }
+          hadError = true;
+          firstError ??= _syncErrorText(e);
+        } catch (e) {
+          if (!_isSameSession(epoch)) return;
+          hadError = true;
+          firstError ??= _syncErrorText(e);
+        }
+      }
+
+      // 3. 合并远端书架与本地书架/进度（同一 articleid：保留本地较新进度，补齐缺失书籍）
+      var shelfChanged = false;
+      var progressChanged = false;
+      for (final item in remoteById.values) {
+        final id = item.articleId;
+        if (id <= 0 || _pendingDeletes.contains(id)) continue;
+        final cloudNovel = item.toNovel();
+        final localNovel = _shelf[id];
+        if (localNovel == null) {
+          _shelf[id] = cloudNovel;
+          shelfChanged = true;
+        } else {
+          final merged = _mergeNovel(localNovel, cloudNovel);
+          if (merged != null) {
+            _shelf[id] = merged;
+            shelfChanged = true;
+          }
+        }
+        final cloudProgress = _progressFromItem(item);
+        if (cloudProgress != null) {
+          final localProgress = _progress[id];
+          final cloudMs = cloudProgress.updatedAt.millisecondsSinceEpoch;
+          if (localProgress == null) {
+            _progress[id] = cloudProgress;
+            progressChanged = true;
+            if (cloudMs > (_uploadedMs[id] ?? 0)) _uploadedMs[id] = cloudMs;
+          } else if (cloudMs > 0 &&
+              cloudProgress.updatedAt.isAfter(localProgress.updatedAt)) {
+            _progress[id] = cloudProgress;
+            progressChanged = true;
+            if (cloudMs > (_uploadedMs[id] ?? 0)) _uploadedMs[id] = cloudMs;
+          }
+        }
+      }
+      if (shelfChanged) {
+        await _prefs.setString(
+          'shelf',
+          jsonEncode(_shelf.values.map((n) => n.toShelfJson()).toList()),
+        );
+      }
+      if (progressChanged) {
+        await _saveProgressToPrefs();
+      }
+      if (shelfChanged || progressChanged) notifyListeners();
+
+      // 4. 上传本地新增条目和较新进度
+      bool needCaseIdRefresh = false;
+      for (final novel in _shelf.values.toList()) {
+        if (!_isSameSession(epoch)) return;
+        if (_pendingDeletes.contains(novel.id)) continue;
+        final remoteItem = remoteById[novel.id];
+        final localProgress = _progress[novel.id];
+        final uploaded = _uploadedMs[novel.id] ?? 0;
+        final localMs = localProgress?.updatedAt.millisecondsSinceEpoch ?? 0;
+        final shouldUpload = remoteItem == null ||
+            (localProgress != null && localMs > uploaded);
+        if (!shouldUpload) continue;
+        try {
+          final returnedCaseId = await _pushBook(novel, epoch: epoch);
+          if (!_isSameSession(epoch)) return;
+          if (remoteItem == null &&
+              returnedCaseId <= 0 &&
+              (_caseIds[novel.id] ?? 0) <= 0) {
+            needCaseIdRefresh = true;
+          }
+        } on ApiException catch (e) {
+          if (!_isSameSession(epoch)) return;
+          if (e.isAuthError) {
+            _syncStatus = SyncStatus.error;
+            _syncError = '登录已失效，请重新登录';
+            notifyListeners();
+            return;
+          }
+          hadError = true;
+          firstError ??= _syncErrorText(e);
+        } catch (e) {
+          if (!_isSameSession(epoch)) return;
+          hadError = true;
+          firstError ??= _syncErrorText(e);
+        }
+      }
+
+      // 5. 新增条目若未返回 caseid，再拉一次列表补齐映射（用于未来删除）
+      if (needCaseIdRefresh && _isSameSession(epoch)) {
+        try {
+          final refreshed = await api.getBookshelf();
+          if (_isSameSession(epoch)) _updateMappingsFrom(refreshed);
+        } catch (_) {
+          // 仅影响后续删除，不视为同步失败
+        }
+      }
+      if (!_isSameSession(epoch)) return;
+
+      // 清理已在本次同步中上传的待推送进度
+      _pendingProgress.removeWhere((id) {
+        final p = _progress[id];
+        final up = _uploadedMs[id];
+        if (p == null) return true;
+        if (up == null) return false;
+        return p.updatedAt.millisecondsSinceEpoch <= up;
+      });
+      if (_pendingProgress.isNotEmpty) _scheduleProgressFlush();
+
+      await _persistCloudMaps();
+      await _persistPendingDeletes();
+
+      if (hadError) {
+        _syncStatus = SyncStatus.error;
+        _syncError = firstError ?? '部分内容同步失败，请稍后重试';
+        notifyListeners();
+      } else {
+        _syncStatus = SyncStatus.ok;
+        _syncError = null;
+        _lastSyncAt = DateTime.now();
+        await _prefs.setInt('lastSyncAt', _lastSyncAt!.millisecondsSinceEpoch);
+        notifyListeners();
+      }
+    } on ApiException catch (e) {
+      if (!_isSameSession(epoch)) return;
+      _syncStatus = SyncStatus.error;
+      _syncError = e.isAuthError ? '登录已失效，请重新登录' : _syncErrorText(e);
+      notifyListeners();
+    } catch (e) {
+      if (!_isSameSession(epoch)) return;
+      _syncStatus = SyncStatus.error;
+      _syncError = _syncErrorText(e);
+      notifyListeners();
+    }
+  }
+
+  void _scheduleShelfFlush() {
+    if (!loggedIn) return;
+    _shelfTimer?.cancel();
+    _shelfTimer = Timer(const Duration(milliseconds: _shelfDebounceMs), () {
+      _shelfTimer = null;
+      unawaited(_flushShelfOps());
+    });
+  }
+
+  void _scheduleProgressFlush() {
+    if (!loggedIn) return;
+    _progressTimer?.cancel();
+    _progressTimer = Timer(const Duration(milliseconds: _progressDebounceMs), () {
+      _progressTimer = null;
+      unawaited(_flushProgress());
+    });
+  }
+
+  Future<void> _flushShelfOps() async {
+    if (!loggedIn) return;
+    if (_activeSync != null) {
+      _scheduleShelfFlush();
+      return;
+    }
+    final epoch = _sessionEpoch;
+    final deletes = _pendingDeletes.toList();
+    final adds = _pendingAdds.toList();
+    _pendingAdds.clear();
+    var hadError = false;
+    String? firstError;
+    for (final id in deletes) {
+      if (!_isSameSession(epoch)) return;
+      if (!_pendingDeletes.contains(id)) continue;
+      if (_shelf.containsKey(id)) {
+        _pendingDeletes.remove(id);
+        continue;
+      }
+      try {
+        await _deleteCloudFor(id, epoch: epoch);
+        if (!_isSameSession(epoch)) return;
+        _pendingDeletes.remove(id);
+        await _persistPendingDeletes();
+      } on ApiException catch (e) {
+        if (!_isSameSession(epoch)) return;
+        if (e.isAuthError) {
+          _syncStatus = SyncStatus.error;
+          _syncError = '登录已失效，请重新登录';
+          notifyListeners();
+          return;
+        }
+        hadError = true;
+        firstError ??= _syncErrorText(e);
+      } catch (e) {
+        if (!_isSameSession(epoch)) return;
+        hadError = true;
+        firstError ??= _syncErrorText(e);
+      }
+    }
+    for (final id in adds) {
+      if (!_isSameSession(epoch)) return;
+      final novel = _shelf[id];
+      if (novel == null) continue;
+      try {
+        await _pushBook(novel, epoch: epoch);
+        if (!_isSameSession(epoch)) return;
+      } on ApiException catch (e) {
+        if (!_isSameSession(epoch)) return;
+        if (e.isAuthError) {
+          _syncStatus = SyncStatus.error;
+          _syncError = '登录已失效，请重新登录';
+          notifyListeners();
+          return;
+        }
+        hadError = true;
+        firstError ??= _syncErrorText(e);
+      } catch (e) {
+        if (!_isSameSession(epoch)) return;
+        hadError = true;
+        firstError ??= _syncErrorText(e);
+      }
+    }
+    if (!_isSameSession(epoch)) return;
+    await _persistCloudMaps();
+    await _persistPendingDeletes();
+    if (!_isSameSession(epoch)) return;
+    if (hadError) {
+      _syncStatus = SyncStatus.error;
+      _syncError = firstError ?? '同步失败，请稍后重试';
+    } else {
+      _syncStatus = SyncStatus.ok;
+      _syncError = null;
+      _lastSyncAt = DateTime.now();
+      await _prefs.setInt('lastSyncAt', _lastSyncAt!.millisecondsSinceEpoch);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _flushProgress() async {
+    if (!loggedIn) {
+      _pendingProgress.clear();
+      return;
+    }
+    if (_activeSync != null) {
+      _scheduleProgressFlush();
+      return;
+    }
+    final epoch = _sessionEpoch;
+    final ids = _pendingProgress.toList();
+    _pendingProgress.clear();
+    ids.removeWhere((id) => !_shelf.containsKey(id));
+    if (ids.isEmpty) return;
+    _syncStatus = SyncStatus.syncing;
+    _syncError = null;
+    notifyListeners();
+    var hadError = false;
+    String? firstError;
+    for (final id in ids) {
+      if (!_isSameSession(epoch)) return;
+      final novel = _shelf[id];
+      if (novel == null) continue;
+      final progress = _progress[id];
+      final uploaded = _uploadedMs[id];
+      if (progress == null ||
+          (uploaded != null &&
+              progress.updatedAt.millisecondsSinceEpoch <= uploaded)) {
+        // 已被全量同步或新增流程上传过，跳过重复请求
+        continue;
+      }
+      try {
+        await _pushBook(novel, epoch: epoch);
+        if (!_isSameSession(epoch)) return;
+      } on ApiException catch (e) {
+        if (!_isSameSession(epoch)) return;
+        if (e.isAuthError) {
+          _syncStatus = SyncStatus.error;
+          _syncError = '登录已失效，请重新登录';
+          notifyListeners();
+          return;
+        }
+        hadError = true;
+        firstError ??= _syncErrorText(e);
+      } catch (e) {
+        if (!_isSameSession(epoch)) return;
+        hadError = true;
+        firstError ??= _syncErrorText(e);
+      }
+    }
+    await _persistCloudMaps();
+    if (!_isSameSession(epoch)) return;
+    if (hadError) {
+      _syncStatus = SyncStatus.error;
+      _syncError = firstError ?? '同步失败，请稍后重试';
+    } else {
+      _syncStatus = SyncStatus.ok;
+      _syncError = null;
+      _lastSyncAt = DateTime.now();
+      await _prefs.setInt('lastSyncAt', _lastSyncAt!.millisecondsSinceEpoch);
+    }
+    notifyListeners();
+  }
+
+  Future<int> _pushBook(Novel novel, {int? epoch}) async {
+    final expected = epoch ?? _sessionEpoch;
+    final progress = _progress[novel.id];
+    final percent = progress == null
+        ? 0
+        : (progress.fraction.clamp(0.0, 1.0) * 100).round().clamp(0, 100).toInt();
+    final caseId = await api.addToBookshelf(
+      articleId: novel.id,
+      articleName: novel.title,
+      classId: _classIds[novel.id] ?? 0,
+      chapterId: progress?.chapterId ?? 0,
+      chapterName: progress?.chapterTitle ?? '',
+      chapterOrder: progress == null ? 0 : progress.chapterIndex + 1,
+      pageId: 0,
+      progress: percent,
+    );
+    if (!loggedIn || expected != _sessionEpoch) return 0;
+    if (caseId > 0) _caseIds[novel.id] = caseId;
+    if (progress != null) {
+      _uploadedMs[novel.id] = progress.updatedAt.millisecondsSinceEpoch;
+    } else {
+      _uploadedMs[novel.id] = DateTime.now().millisecondsSinceEpoch;
+    }
+    await _persistCloudMaps();
+    return caseId;
+  }
+
+  Future<void> _deleteCloudFor(int articleId, {int? epoch}) async {
+    final expected = epoch ?? _sessionEpoch;
+    var caseId = _caseIds[articleId] ?? 0;
+    if (caseId <= 0) {
+      // 本地可能还没保存 caseid：拉一次列表补齐映射
+      final list = await api.getBookshelf();
+      if (!loggedIn || expected != _sessionEpoch) return;
+      _updateMappingsFrom(list);
+      caseId = _caseIds[articleId] ?? 0;
+    }
+    if (caseId > 0) {
+      await api.deleteFromBookshelf(caseId);
+      if (!loggedIn || expected != _sessionEpoch) return;
+    }
+    _caseIds.remove(articleId);
+    _classIds.remove(articleId);
+    _uploadedMs.remove(articleId);
+    await _persistCloudMaps();
+  }
+
+  void _updateMappingsFrom(List<BookshelfItem> items) {
+    for (final item in items) {
+      if (item.articleId <= 0) continue;
+      if (item.caseId > 0) _caseIds[item.articleId] = item.caseId;
+      _classIds[item.articleId] = item.classId;
+    }
+  }
+
+  ReadingProgress? _progressFromItem(BookshelfItem item) {
+    if (!item.hasProgress) return null;
+    final chapterId = item.chapterId > 0 ? item.chapterId : item.lastChapterId;
+    final title = item.chapterName.isNotEmpty
+        ? item.chapterName
+        : item.lastChapter;
+    final order = item.chapterOrder > 0 ? item.chapterOrder : 0;
+    final fraction = item.progress.clamp(0, 100) / 100.0;
+    return ReadingProgress(
+      chapterId: chapterId,
+      chapterTitle: title,
+      chapterIndex: order > 0 ? order - 1 : 0,
+      fraction: fraction,
+      updatedAt: item.updatedAt ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
+  Novel? _mergeNovel(Novel local, Novel cloud) {
+    final title = local.title.isNotEmpty ? local.title : cloud.title;
+    final author = local.author.isNotEmpty && local.author != '佚名'
+        ? local.author
+        : cloud.author;
+    final cover = local.cover.isNotEmpty ? local.cover : cloud.cover;
+    final intro = local.intro.isNotEmpty ? local.intro : cloud.intro;
+    final words = local.words > 0 ? local.words : cloud.words;
+    final lastUpdate =
+        local.lastUpdate.isNotEmpty ? local.lastUpdate : cloud.lastUpdate;
+    final lastChapter =
+        local.lastChapter.isNotEmpty ? local.lastChapter : cloud.lastChapter;
+    final changed = title != local.title ||
+        author != local.author ||
+        cover != local.cover ||
+        intro != local.intro ||
+        words != local.words ||
+        lastUpdate != local.lastUpdate ||
+        lastChapter != local.lastChapter;
+    if (!changed) return null;
+    return Novel(
+      id: local.id,
+      title: title,
+      author: author,
+      cover: cover,
+      intro: intro,
+      tags: local.tags,
+      finished: local.finished,
+      words: words,
+      lastUpdate: lastUpdate,
+      lastVolume: local.lastVolume,
+      lastChapter: lastChapter,
+      rating: local.rating,
+      ratingCount: local.ratingCount,
+    );
+  }
+
+  // ---- 云同步状态持久化 ----
+
+  void _clearCloudAccountState() {
+    _caseIds.clear();
+    _classIds.clear();
+    _uploadedMs.clear();
+    _pendingDeletes.clear();
+    _syncStatus = SyncStatus.idle;
+    _syncError = null;
+    _lastSyncAt = null;
+  }
+
+  void _loadCloudState() {
+    final last = _prefs.getInt('lastSyncAt');
+    if (last != null && last > 0) {
+      _lastSyncAt = DateTime.fromMillisecondsSinceEpoch(last);
+    }
+    _readIntMapPref('bookcaseCaseIds', _caseIds);
+    _readIntMapPref('bookcaseClassIds', _classIds);
+    _readIntMapPref('syncUploaded', _uploadedMs);
+    final raw = _prefs.getString('syncPendingDeletes');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final e in decoded) {
+            final id = asInt(e);
+            if (id > 0) _pendingDeletes.add(id);
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  void _readIntMapPref(String key, Map<int, int> out) {
+    final raw = _prefs.getString(key);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        decoded.forEach((k, v) {
+          final id = int.tryParse('$k');
+          if (id != null && id > 0) out[id] = asInt(v);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _writeIntMapPref(String key, Map<int, int> map) async {
+    try {
+      await _prefs.setString(
+        key,
+        jsonEncode(map.map((k, v) => MapEntry('$k', v))),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _persistCloudMaps() async {
+    await _writeIntMapPref('bookcaseCaseIds', _caseIds);
+    await _writeIntMapPref('bookcaseClassIds', _classIds);
+    await _writeIntMapPref('syncUploaded', _uploadedMs);
+  }
+
+  Future<void> _persistPendingDeletes() async {
+    try {
+      await _prefs.setString(
+        'syncPendingDeletes',
+        jsonEncode(_pendingDeletes.toList()),
+      );
+    } catch (_) {}
   }
 
   Future<void> setFontScale(double value) async {

@@ -271,6 +271,162 @@ class BilinovelApi {
     return null;
   }
 
+  /// 云书架列表：classid -1=全部 0=正在阅读 1=新书关注 2=以后再看
+  /// 3=已经看完 4=看不下去 5=经典作品；sortorder 可取 lastupdate/joindate/lastvisit。
+  Future<List<BookshelfItem>> getBookshelf({
+    int classId = -1,
+    String sortOrder = 'lastupdate',
+  }) async {
+    final data = await _post(
+      'client/bilinovel/bookcase/list',
+      body: {'classid': classId, 'sortorder': sortOrder},
+    );
+    dynamic raw = data;
+    if (raw is Map) {
+      raw = raw['list'] ??
+          raw['data'] ??
+          raw['items'] ??
+          raw['bookcase'] ??
+          raw['books'];
+    }
+    if (raw is! List) return const [];
+    final result = <BookshelfItem>[];
+    for (final e in raw) {
+      if (e is! Map) continue;
+      try {
+        final item = BookshelfItem.fromJson(Map<String, dynamic>.from(e));
+        if (item.articleId > 0) result.add(item);
+      } catch (_) {
+        // 单条解析失败不影响其他条目
+      }
+    }
+    return result;
+  }
+
+  /// 添加书架条目或更新阅读进度（官方接口为 upsert，未登录/已存在等错误做兼容）。
+  /// 返回后端回传的 caseid（可用于后续删除）；没有回传时返回 0。
+  Future<int> addToBookshelf({
+    required int articleId,
+    required String articleName,
+    int classId = 0,
+    int chapterId = 0,
+    String chapterName = '',
+    int chapterOrder = 0,
+    int pageId = 0,
+    int progress = 0,
+  }) async {
+    final safeProgress = progress.clamp(0, 100).toInt();
+    final body = <String, dynamic>{
+      'articleid': articleId,
+      'articlename': articleName.trim(),
+      'classid': classId,
+      'progress': safeProgress,
+      if (chapterId > 0) 'chapterid': chapterId,
+      if (chapterName.trim().isNotEmpty) 'chaptername': chapterName.trim(),
+      if (chapterOrder > 0) 'chapterorder': chapterOrder,
+      if (pageId > 0) 'pageid': pageId,
+    };
+    try {
+      final data = await _post('client/bilinovel/bookcase/add', body: body);
+      return _extractCaseId(data);
+    } on ApiException catch (e) {
+      if (e.isAuthError) rethrow;
+      final msg = e.message.toLowerCase();
+      if (e.code == 409 ||
+          msg.contains('已存在') ||
+          msg.contains('已在书架') ||
+          msg.contains('already') ||
+          msg.contains('exist')) {
+        // 已存在视为成功（兼容非 upsert 的后端）
+        return 0;
+      }
+      rethrow;
+    }
+  }
+
+  /// 删除云书架条目（需要 caseid，来自书架列表）。
+  Future<void> deleteFromBookshelf(int caseId) async {
+    if (caseId <= 0) return;
+    await _post('client/bilinovel/bookcase/delete', body: {'caseid': caseId});
+  }
+
+  /// 查询某本书是否在云书架中；解析失败或非登录错误保守返回 false。
+  Future<bool> checkBookshelf(int articleId) async {
+    try {
+      final data = await _post(
+        'client/bilinovel/bookcase/check',
+        body: {'articleid': articleId},
+      );
+      return _parseCheckResult(data);
+    } on ApiException catch (e) {
+      if (e.isAuthError) rethrow;
+      return false;
+    }
+  }
+
+  static bool _parseCheckResult(dynamic data) {
+    if (data == null) return false;
+    if (data is bool) return data;
+    if (data is num) return data != 0;
+    if (data is String) {
+      final s = data.trim().toLowerCase();
+      if (s.isEmpty) return false;
+      if (s == 'true' || s == '1' || s == 'yes' || s == 'y') return true;
+      if (s == 'false' || s == '0' || s == 'no' || s == 'n') return false;
+      return s.contains('exist') || s.contains('in');
+    }
+    if (data is Map) {
+      for (final key in const [
+        'exist',
+        'exists',
+        'is_exist',
+        'isExist',
+        'inBookcase',
+        'in_bookcase',
+        'bookcase',
+        'status',
+        'state',
+        'is',
+      ]) {
+        if (data.containsKey(key)) {
+          final v = data[key];
+          if (v is bool) return v;
+          if (v is num) return v != 0;
+          if (v is String) return _parseCheckResult(v);
+        }
+      }
+      return false;
+    }
+    return false;
+  }
+
+  static int _extractCaseId(dynamic data) {
+    if (data is num) return max(0, data.toInt());
+    if (data is String) {
+      final n = int.tryParse(data.trim());
+      return n != null && n > 0 ? n : 0;
+    }
+    if (data is Map) {
+      for (final key in const ['caseid', 'caseId', 'case_id', 'id']) {
+        final v = data[key];
+        if (v != null) {
+          final n = asInt(v);
+          if (n > 0) return n;
+        }
+      }
+      for (final key in const ['item', 'bookcase', 'data', 'info']) {
+        final nested = data[key];
+        if (nested is Map) {
+          final n = _extractCaseId(nested);
+          if (n > 0) return n;
+        }
+      }
+      return 0;
+    }
+    if (data is List && data.isNotEmpty) return _extractCaseId(data.first);
+    return 0;
+  }
+
   Future<void> logout() async {
     try {
       await _post('client/bilinovel/user/logout');

@@ -93,9 +93,163 @@ class Novel {
         'articlename': title,
         'author': author,
         'cover': cover,
+        'intro': intro,
         'fullflag': finished ? 1 : 0,
         'keywords': tags.join(' '),
+        'words': words,
+        'lastupdates': lastUpdate,
+        'lastvolume': lastVolume,
+        'lastchapter': lastChapter,
       };
+}
+
+/// 宽松解析接口返回的时间：可能是秒/毫秒时间戳（数字或字符串），
+/// 也可能是 "yyyy-MM-dd HH:mm:ss" 之类的日期字符串。解析失败返回 null。
+DateTime? parseApiTime(dynamic v) {
+  if (v == null) return null;
+  if (v is DateTime) return v;
+  if (v is num) {
+    final n = v.toInt();
+    if (n <= 0) return null;
+    final ms = n > 100000000000 ? n : n * 1000;
+    return DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+  if (v is String) {
+    final s = v.trim();
+    if (s.isEmpty) return null;
+    final n = int.tryParse(s);
+    if (n != null) {
+      if (n <= 0) return null;
+      final ms = n > 100000000000 ? n : n * 1000;
+      return DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+    final normalized = s.contains('T') ? s : s.replaceFirst(' ', 'T');
+    return DateTime.tryParse(normalized);
+  }
+  return null;
+}
+
+/// 云书架条目（POST client/bilinovel/bookcase/list 返回的数组元素）。
+/// 字段可能为 string 或 int，统一做宽松解析；解析失败不抛异常。
+class BookshelfItem {
+  final int caseId;
+  final int articleId;
+  final String articleName;
+  final String author;
+  final String poster;
+  final int classId;
+  final int chapterId;
+  final String chapterName;
+  final int chapterOrder;
+  final int pageId;
+  final int progress;
+  final DateTime? joinDate;
+  final DateTime? lastUpdate;
+  final DateTime? lastVisit;
+  final String lastChapter;
+  final int lastChapterId;
+  final int words;
+  final int allVote;
+  final int goodNum;
+  final String intro;
+
+  BookshelfItem({
+    required this.caseId,
+    required this.articleId,
+    required this.articleName,
+    required this.author,
+    required this.poster,
+    required this.classId,
+    required this.chapterId,
+    required this.chapterName,
+    required this.chapterOrder,
+    required this.pageId,
+    required this.progress,
+    required this.joinDate,
+    required this.lastUpdate,
+    required this.lastVisit,
+    required this.lastChapter,
+    required this.lastChapterId,
+    required this.words,
+    required this.allVote,
+    required this.goodNum,
+    required this.intro,
+  });
+
+  factory BookshelfItem.fromJson(Map<String, dynamic> json) {
+    final rawProgress = asInt(json['progress']);
+    final rawOrder = asInt(json['chapterorder']);
+    final rawChapterId = asInt(json['chapterid']);
+    final rawLastChapterId = asInt(json['lastchapterid']);
+    final chapterName = asStr(json['chaptername']).trim();
+    final lastChapter = asStr(json['lastchapter']).trim();
+    return BookshelfItem(
+      caseId: asInt(json['caseid']),
+      articleId: asInt(json['articleid']),
+      articleName: asStr(json['articlename']).trim(),
+      author: asStr(json['author']).trim(),
+      poster: asStr(json['poster']).trim(),
+      classId: asInt(json['classid']),
+      chapterId: rawChapterId,
+      chapterName: chapterName.isNotEmpty ? chapterName : lastChapter,
+      chapterOrder: rawOrder,
+      pageId: asInt(json['pageid']),
+      progress: rawProgress.clamp(0, 100).toInt(),
+      joinDate: parseApiTime(json['joindate']),
+      lastUpdate: parseApiTime(json['lastupdate']),
+      lastVisit: parseApiTime(json['lastvisit']),
+      lastChapter: lastChapter.isNotEmpty ? lastChapter : chapterName,
+      lastChapterId: rawLastChapterId,
+      words: asInt(json['words']),
+      allVote: asInt(json['allvote']),
+      goodNum: asInt(json['goodnum']),
+      intro: asStr(json['intro']).replaceAll('\r\n', '\n').trim(),
+    );
+  }
+
+  /// 最近一次活动时间（用于与本地进度比较新鲜度）。
+  DateTime? get updatedAt {
+    DateTime? best;
+    for (final t in [lastUpdate, lastVisit, joinDate]) {
+      if (t != null && (best == null || t.isAfter(best))) best = t;
+    }
+    return best;
+  }
+
+  /// 远端记录里是否带有可用的阅读进度。
+  bool get hasProgress =>
+      chapterId > 0 ||
+      lastChapterId > 0 ||
+      chapterName.isNotEmpty ||
+      lastChapter.isNotEmpty;
+
+  /// 转换成 App 内统一的 Novel，封面按现有图片相对路径规则补全。
+  Novel toNovel() {
+    final cover = poster.isEmpty ? '' : resolveImageUrl(poster);
+    final dt = lastUpdate ?? updatedAt;
+    String date = '';
+    if (dt != null) {
+      String two(int n) => n.toString().padLeft(2, '0');
+      date = '${dt.year}-${two(dt.month)}-${two(dt.day)}';
+    }
+    final title = articleName.isNotEmpty ? articleName : '未命名';
+    final authorText = author.isNotEmpty ? author : '佚名';
+    return Novel(
+      id: articleId,
+      title: title,
+      author: authorText,
+      cover: cover,
+      intro: intro,
+      tags: const [],
+      finished: false,
+      words: words,
+      lastUpdate: date,
+      lastVolume: '',
+      lastChapter: lastChapter,
+      rating: 0,
+      ratingCount: 0,
+    );
+  }
 }
 
 class Chapter {

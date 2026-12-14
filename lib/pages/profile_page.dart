@@ -49,6 +49,13 @@ class ProfilePage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
+            const _SectionLabel(eyebrow: 'CLOUD', title: '云同步'),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _CloudSyncCard(state: state),
+            ),
+            const SizedBox(height: 24),
             const _SectionLabel(eyebrow: 'READING', title: '阅读偏好'),
             const SizedBox(height: 8),
             Padding(
@@ -115,7 +122,8 @@ class ProfilePage extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                       '本应用为第三方阅读工具，仅调用哔哩轻小说（bilinovel.net）官方接口展示内容；'
-                      '小说与插图的版权归原作者及站点所有。书架与阅读进度仅保存在本机。',
+                      '小说与插图的版权归原作者及站点所有。书架与阅读记录保存在本机，'
+                      '登录后同时同步到文库云书架。',
                       style: serif(size: 11.5, color: kInkFaint, height: 1.7),
                     ),
                   ],
@@ -189,7 +197,7 @@ class _UserCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   state.loggedIn
-                      ? '已登录文库账号 · 数据仅保存在本机'
+                      ? '已登录文库账号 · 书架与阅读记录自动同步到云书架'
                       : '登录后可阅读全部书籍、搜索与查看个人书架',
                   style: serif(size: 11.5, color: kInkFaint, height: 1.5),
                 ),
@@ -254,7 +262,7 @@ class _UserCard extends StatelessWidget {
               onPressed: () async {
                 final ok = await openLoginPage(context);
                 if (ok && context.mounted) {
-                  showToast(context, '登录成功');
+                  showToast(context, '登录成功，正在同步云书架');
                 }
               },
               style: ElevatedButton.styleFrom(
@@ -327,6 +335,159 @@ class _StatCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CloudSyncCard extends StatelessWidget {
+  final AppState state;
+
+  const _CloudSyncCard({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!state.loggedIn) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: kCard.withOpacity(0.65),
+          border: Border.all(color: kLine),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.cloud_queue, size: 20, color: kInkFaint),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '未登录。登录后可把书架与阅读记录同步到文库云书架。',
+                style: serif(size: 12, color: kInkSoft, height: 1.6),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: () async {
+                final ok = await openLoginPage(context);
+                if (!context.mounted) return;
+                if (ok) showToast(context, '登录成功，正在同步云书架');
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: kInk,
+                side: const BorderSide(color: kLine),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              ),
+              child: Text('去登录', style: serif(size: 12)),
+            ),
+          ],
+        ),
+      );
+    }
+    final status = state.syncStatus;
+    final syncing = status == SyncStatus.syncing;
+    final isError = status == SyncStatus.error;
+    final timeText = _formatSyncTime(state.lastSyncAt);
+    String statusText;
+    if (syncing) {
+      statusText = '正在同步云书架…';
+    } else if (isError) {
+      statusText = state.syncError ?? '同步失败，请稍后重试';
+    } else if (status == SyncStatus.ok) {
+      statusText = '云书架已同步';
+    } else {
+      statusText = '云书架待同步';
+    }
+    final detail = timeText.isEmpty ? '尚未同步过' : '上次同步：$timeText';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kCard.withOpacity(0.65),
+        border: Border.all(color: isError ? kDanger.withOpacity(0.4) : kLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (syncing)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: kInkSoft,
+                  ),
+                )
+              else
+                Icon(
+                  isError
+                      ? Icons.cloud_off_outlined
+                      : (status == SyncStatus.ok
+                          ? Icons.cloud_done_outlined
+                          : Icons.cloud_queue),
+                  size: 18,
+                  color: isError ? kDanger : kInkSoft,
+                ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: serif(
+                    size: 13,
+                    weight: FontWeight.w500,
+                    color: isError ? kDanger : kInk,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: syncing
+                    ? null
+                    : () async {
+                        final ok = await state.syncNow();
+                        if (!context.mounted) return;
+                        showToast(
+                          context,
+                          ok ? '云同步完成' : (state.syncError ?? '同步失败'),
+                        );
+                      },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: kInk,
+                  disabledForegroundColor: kInkFaint,
+                  side: const BorderSide(color: kLine),
+                  shape: const StadiumBorder(),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                ),
+                child: Text(
+                  syncing ? '同步中' : '立即同步',
+                  style: serif(size: 12, weight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '同步账号：${state.uname.isNotEmpty ? state.uname : '已登录'} · $detail',
+            style: serif(size: 11, color: kInkFaint, height: 1.5),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '书架增减与阅读进度会自动上传；离线或失败时不影响本地阅读，恢复后可手动同步。',
+            style: serif(size: 11, color: kInkFaint, height: 1.6),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatSyncTime(DateTime? t) {
+  if (t == null) return '';
+  String two(int n) => n.toString().padLeft(2, '0');
+  final now = DateTime.now();
+  final sameDay =
+      t.year == now.year && t.month == now.month && t.day == now.day;
+  if (sameDay) return '今天 ${two(t.hour)}:${two(t.minute)}';
+  return '${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
 
 class _SectionLabel extends StatelessWidget {

@@ -24,24 +24,32 @@ class ReaderPage extends StatefulWidget {
 
 class _ReaderPageState extends State<ReaderPage> {
   late final ScrollController _scroll;
+  final GlobalKey _listKey = GlobalKey();
+  final Map<int, GlobalKey> _sectionKeys = {};
+  final Map<int, ChapterContent> _contents = {};
+  final List<int> _order = [];
+
   AppState? _state;
   late int _index;
-  ChapterContent? _content;
   bool _loading = true;
   bool _authRequired = false;
   String? _error;
+  bool _loadingNext = false;
+  bool _nextAuth = false;
+  String? _nextError;
   bool _restoring = false;
+  int _generation = 0;
   double _fraction = 0;
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
   Chapter get _chapter => widget.catalog.flat[_index];
 
+  int get _total => widget.catalog.flat.length;
+
   @override
   void initState() {
     super.initState();
-    _index = widget.initialIndex
-        .clamp(0, widget.catalog.flat.length - 1)
-        .toInt();
+    _index = widget.initialIndex.clamp(0, _total - 1).toInt();
     _scroll = ScrollController();
     _scroll.addListener(_onScroll);
   }
@@ -52,7 +60,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (_state == null) {
       _state = AppScope.of(context, listen: false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadChapter(restoreInitial: true);
+        if (mounted) _loadInitial(_index, restore: true);
       });
     }
   }
@@ -65,22 +73,53 @@ class _ReaderPageState extends State<ReaderPage> {
     super.dispose();
   }
 
+  GlobalKey _keyFor(int chapterIndex) =>
+      _sectionKeys.putIfAbsent(chapterIndex, () => GlobalKey());
+
   void _onScroll() {
     if (!_scroll.hasClients) return;
-    final max = _scroll.position.maxScrollExtent;
-    _fraction = max <= 0 ? 0 : (_scroll.offset / max).clamp(0.0, 1.0).toDouble();
+    _updateCurrentChapter();
     if (_restoring) return;
     final now = DateTime.now();
     if (now.difference(_lastSave).inMilliseconds > 1200) {
       _saveProgressNow();
     }
+    if (_scroll.position.maxScrollExtent - _scroll.position.pixels < 900) {
+      _loadNext();
+    }
+  }
+
+  /// 根据当前视口位置计算正在阅读的章节与章节内进度。
+  void _updateCurrentChapter() {
+    if (_order.isEmpty) return;
+    final listContext = _listKey.currentContext;
+    final listBox = listContext?.findRenderObject() as RenderBox?;
+    if (listBox == null || !listBox.attached) return;
+    final viewportTop = listBox.localToGlobal(Offset.zero).dy;
+    final threshold = viewportTop + listBox.size.height * 0.28;
+    int current = _order.first;
+    double fraction = 0;
+    for (final i in _order) {
+      final ctx = _sectionKeys[i]?.currentContext;
+      final box = ctx?.findRenderObject() as RenderBox?;
+      if (box == null || !box.attached || box.size.height <= 0) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (top <= threshold) {
+        current = i;
+        final raw = (threshold - top) / box.size.height;
+        fraction = raw.clamp(0.0, 1.0).toDouble();
+      }
+    }
+    _fraction = fraction;
+    if (_index != current && mounted) {
+      setState(() => _index = current);
+    }
   }
 
   void _saveProgressNow() {
     final state = _state;
-    final content = _content;
-    if (state == null || content == null) return;
-    if (widget.catalog.flat.isEmpty) return;
+    if (state == null) return;
+    if (_total == 0 || !_contents.containsKey(_index)) return;
     _lastSave = DateTime.now();
     state.saveProgress(
       widget.novel.id,
@@ -94,85 +133,196 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Future<void> _loadChapter({required bool restoreInitial}) async {
+  Future<void> _loadInitial(int target, {required bool restore}) async {
     final state = _state!;
-    final chapter = _chapter;
+    final gen = ++_generation;
+    final chapter = widget.catalog.flat[target];
     final progress = state.getProgress(widget.novel.id);
     final double desiredFraction =
-        restoreInitial && progress?.chapterId == chapter.id
+        restore && progress?.chapterId == chapter.id
             ? progress!.fraction.clamp(0.0, 1.0).toDouble()
             : 0.0;
     _restoring = true;
     _fraction = desiredFraction;
     setState(() {
+      _index = target;
       _loading = true;
       _error = null;
       _authRequired = false;
-      _content = null;
+      _loadingNext = false;
+      _nextAuth = false;
+      _nextError = null;
+      _contents.clear();
+      _order
+        ..clear()
+        ..add(target);
+      _sectionKeys.clear();
     });
 
-    final cached = ChapterCache.get(widget.novel.id, chapter.id);
-    if (cached != null) {
-      setState(() {
-        _content = cached;
-        _loading = false;
-      });
-      _applyRestore(desiredFraction);
-      return;
+    ChapterContent? content = ChapterCache.get(widget.novel.id, chapter.id);
+    if (content == null) {
+      try {
+        content = await state.api.getChapterText(widget.novel.id, chapter.id);
+        ChapterCache.put(widget.novel.id, chapter.id, content);
+      } on ApiException catch (e) {
+        if (!mounted || gen != _generation) return;
+        _restoring = false;
+        setState(() {
+          _authRequired = e.isAuthError;
+          _error = e.message;
+          _loading = false;
+        });
+        return;
+      } catch (_) {
+        if (!mounted || gen != _generation) return;
+        _restoring = false;
+        setState(() {
+          _error = '章节加载失败，请稍后重试';
+          _loading = false;
+        });
+        return;
+      }
     }
-
-    try {
-      final content = await state.api.getChapterText(widget.novel.id, chapter.id);
-      ChapterCache.put(widget.novel.id, chapter.id, content);
-      if (!mounted) return;
-      setState(() {
-        _content = content;
-        _loading = false;
-      });
-      _applyRestore(desiredFraction);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      _restoring = false;
-      setState(() {
-        _authRequired = e.isAuthError;
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      _restoring = false;
-      setState(() {
-        _error = '章节加载失败，请稍后重试';
-        _loading = false;
-      });
-    }
+    if (!mounted || gen != _generation) return;
+    setState(() {
+      _contents[target] = content!;
+      _loading = false;
+    });
+    _applyRestore(target, desiredFraction);
   }
 
-  void _applyRestore(double fraction) {
+  void _applyRestore(int chapterIndex, double fraction) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_scroll.hasClients) {
+      final ctx = _sectionKeys[chapterIndex]?.currentContext;
+      final box = ctx?.findRenderObject() as RenderBox?;
+      if (_scroll.hasClients && box != null && box.attached) {
+        final listBox =
+            _listKey.currentContext?.findRenderObject() as RenderBox?;
+        final base = _scroll.offset +
+            (listBox != null && listBox.attached
+                ? box.localToGlobal(Offset.zero, ancestor: listBox).dy
+                : 0.0);
         final max = _scroll.position.maxScrollExtent;
         final target =
-            max <= 0 ? 0.0 : (max * fraction).clamp(0.0, max).toDouble();
+            (base + box.size.height * fraction).clamp(0.0, max).toDouble();
         _scroll.jumpTo(target);
       }
       _restoring = false;
       _saveProgressNow();
+      _maybeAutoFill();
     });
   }
 
+  /// 当前章节内容不足以撑满屏幕时，自动连续加载下一章。
+  void _maybeAutoFill() {
+    if (!mounted || _loading || _loadingNext) return;
+    if (_order.isEmpty || _order.last >= _total - 1) return;
+    if (_order.length >= 4) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      if (_scroll.position.maxScrollExtent - _scroll.position.pixels < 600) {
+        _loadNext();
+      }
+    });
+  }
+
+  Future<void> _loadNext() async {
+    if (_loading || _loadingNext || _order.isEmpty) return;
+    final last = _order.last;
+    if (last >= _total - 1) return;
+    final target = last + 1;
+    if (_contents.containsKey(target)) return;
+    final state = _state!;
+    final gen = _generation;
+    final chapter = widget.catalog.flat[target];
+    setState(() {
+      _loadingNext = true;
+      _nextError = null;
+      _nextAuth = false;
+    });
+
+    ChapterContent? content = ChapterCache.get(widget.novel.id, chapter.id);
+    if (content == null) {
+      try {
+        content = await state.api.getChapterText(widget.novel.id, chapter.id);
+        ChapterCache.put(widget.novel.id, chapter.id, content);
+      } on ApiException catch (e) {
+        if (!mounted || gen != _generation) return;
+        setState(() {
+          _loadingNext = false;
+          _nextAuth = e.isAuthError;
+          _nextError = e.message;
+        });
+        return;
+      } catch (_) {
+        if (!mounted || gen != _generation) return;
+        setState(() {
+          _loadingNext = false;
+          _nextError = '下一章加载失败，请稍后重试';
+        });
+        return;
+      }
+    }
+    if (!mounted || gen != _generation) return;
+    if (_order.isEmpty || _order.last != target - 1) return;
+    setState(() {
+      _contents[target] = content!;
+      _order.add(target);
+      _loadingNext = false;
+      _nextError = null;
+    });
+    _maybeAutoFill();
+  }
+
   Future<void> _goChapter(int delta) async {
-    final next = _index + delta;
-    if (next < 0 || next >= widget.catalog.flat.length) return;
+    if (_loading) return;
+    final target = _index + delta;
+    if (target < 0 || target >= _total) return;
     _saveProgressNow();
-    setState(() => _index = next);
-    await _loadChapter(restoreInitial: false);
+    if (_contents.containsKey(target)) {
+      _scrollToChapter(target);
+      return;
+    }
+    if (target == _order.last + 1 && _contents.isNotEmpty) {
+      await _loadNext();
+      if (mounted && _contents.containsKey(target)) {
+        _scrollToChapter(target);
+      }
+      return;
+    }
+    await _loadInitial(target, restore: false);
+  }
+
+  void _scrollToChapter(int target) {
+    setState(() => _index = target);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _sectionKeys[target]?.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   Future<void> _loginAndReload() async {
     final ok = await openLoginPage(context);
-    if (ok) await _loadChapter(restoreInitial: false);
+    if (ok) await _loadInitial(_index, restore: false);
+  }
+
+  Future<void> _loginAndLoadNext() async {
+    final ok = await openLoginPage(context);
+    if (ok) {
+      setState(() {
+        _nextError = null;
+        _nextAuth = false;
+      });
+      await _loadNext();
+    }
   }
 
   void _showSettings() {
@@ -191,7 +341,6 @@ class _ReaderPageState extends State<ReaderPage> {
     final bg = Color(theme.bg);
     final fg = Color(theme.fg);
     final fgSoft = Color(theme.fgSoft);
-    final total = widget.catalog.flat.length;
 
     return Scaffold(
       backgroundColor: bg,
@@ -276,13 +425,13 @@ class _ReaderPageState extends State<ReaderPage> {
                   ),
                   Text(
                     '${(_index + 1).toString().padLeft(2, '0')} / '
-                    '${total.toString().padLeft(2, '0')}',
+                    '${_total.toString().padLeft(2, '0')}',
                     style: mono(size: 10, color: fgSoft, letterSpacing: 1.4),
                   ),
                   Expanded(
                     child: _NavButton(
                       label: '下一章 ›',
-                      enabled: _index < total - 1,
+                      enabled: _index < _total - 1,
                       color: fg,
                       alignRight: true,
                       onTap: () => _goChapter(1),
@@ -298,7 +447,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Widget _buildContent(AppState state, Color fg, Color fgSoft) {
-    if (_loading) {
+    if (_loading && _contents.isEmpty) {
       return Center(
         child: SizedBox(
           width: 20,
@@ -307,7 +456,7 @@ class _ReaderPageState extends State<ReaderPage> {
         ),
       );
     }
-    if (_error != null) {
+    if (_error != null && _contents.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 36),
@@ -329,7 +478,7 @@ class _ReaderPageState extends State<ReaderPage> {
               OutlinedButton(
                 onPressed: _authRequired
                     ? _loginAndReload
-                    : () => _loadChapter(restoreInitial: false),
+                    : () => _loadInitial(_index, restore: false),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: fg,
                   side: BorderSide(color: fgSoft.withOpacity(0.5)),
@@ -349,9 +498,31 @@ class _ReaderPageState extends State<ReaderPage> {
         ),
       );
     }
-    final content = _content;
-    if (content == null) return const SizedBox.shrink();
 
+    return ListView(
+      key: _listKey,
+      controller: _scroll,
+      padding: const EdgeInsets.only(top: 22, bottom: 40),
+      children: [
+        for (final i in _order)
+          KeyedSubtree(
+            key: _keyFor(i),
+            child: _buildChapterSection(state, i, fg, fgSoft),
+          ),
+        _buildFooter(state, fg, fgSoft),
+      ],
+    );
+  }
+
+  Widget _buildChapterSection(
+    AppState state,
+    int chapterIndex,
+    Color fg,
+    Color fgSoft,
+  ) {
+    final content = _contents[chapterIndex];
+    if (content == null) return const SizedBox.shrink();
+    final chapter = widget.catalog.flat[chapterIndex];
     final paragraphs = content.blocks.where((b) => !b.isImage).toList();
     final bodyStyle = serif(
       size: 16.5 * state.fontScale,
@@ -359,58 +530,148 @@ class _ReaderPageState extends State<ReaderPage> {
       height: state.lineHeight,
       family: state.useSans ? kSans : kSerif,
     );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'CHAPTER ${(chapterIndex + 1).toString().padLeft(2, '0')}',
+                style: mono(size: 9, color: fgSoft, letterSpacing: 1.8),
+              ),
+              const Spacer(),
+              Text(
+                content.wordCount > 0 ? '${content.wordCount} 字' : '',
+                style: mono(size: 9, color: fgSoft, letterSpacing: 1),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            content.chapterName.isNotEmpty ? content.chapterName : chapter.title,
+            style: serif(
+              size: 23,
+              weight: FontWeight.w600,
+              color: fg,
+              height: 1.45,
+              letterSpacing: 0.5,
+              family: state.useSans ? kSans : kSerif,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(width: 28, height: 2, color: fg),
+          const SizedBox(height: 24),
+          ...content.blocks.map((block) {
+            if (block.isImage) {
+              return _ReaderImage(url: resolveImageUrl(block.image!));
+            }
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: (12 * state.fontScale).clamp(8, 20).toDouble(),
+              ),
+              child: Text(block.text ?? '', style: bodyStyle),
+            );
+          }),
+          const SizedBox(height: 12),
+          Center(
+            child: Text(
+              paragraphs.isEmpty && content.blocks.isNotEmpty ? '— 插画 —' : '— 本章完 —',
+              style: mono(size: 10, color: fgSoft, letterSpacing: 2),
+            ),
+          ),
+          const SizedBox(height: 26),
+          Divider(height: 1, color: fg.withOpacity(0.10)),
+          const SizedBox(height: 22),
+        ],
+      ),
+    );
+  }
 
-    return ListView(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(22, 22, 22, 40),
-      children: [
-        Row(
+  Widget _buildFooter(AppState state, Color fg, Color fgSoft) {
+    final atEnd = _order.isNotEmpty && _order.last >= _total - 1;
+    if (_order.isEmpty) return const SizedBox.shrink();
+    if (_loadingNext) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 22),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(strokeWidth: 1.6, color: fgSoft),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '正在加载下一章…',
+                style: serif(size: 11.5, color: fgSoft),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_nextError != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
+        child: Column(
           children: [
             Text(
-              'CHAPTER ${(_index + 1).toString().padLeft(2, '0')}',
-              style: mono(size: 9, color: fgSoft, letterSpacing: 1.8),
+              _nextError!,
+              textAlign: TextAlign.center,
+              style: serif(size: 12.5, color: fgSoft, height: 1.5),
             ),
-            const Spacer(),
-            Text(
-              content.wordCount > 0 ? '${content.wordCount} 字' : '',
-              style: mono(size: 9, color: fgSoft, letterSpacing: 1),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: _nextAuth
+                  ? _loginAndLoadNext
+                  : () {
+                      setState(() {
+                        _nextError = null;
+                        _nextAuth = false;
+                      });
+                      _loadNext();
+                    },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: fg,
+                side: BorderSide(color: fgSoft.withOpacity(0.5)),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 9,
+                ),
+              ),
+              child: Text(
+                _nextAuth ? '登录后继续阅读' : '重试加载下一章',
+                style: serif(size: 12.5, weight: FontWeight.w500),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        Text(
-          content.chapterName.isNotEmpty ? content.chapterName : _chapter.title,
-          style: serif(
-            size: 23,
-            weight: FontWeight.w600,
-            color: fg,
-            height: 1.45,
-            letterSpacing: 0.5,
-            family: state.useSans ? kSans : kSerif,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Container(width: 28, height: 2, color: fg),
-        const SizedBox(height: 24),
-        ...content.blocks.map((block) {
-          if (block.isImage) {
-            return _ReaderImage(url: resolveImageUrl(block.image!));
-          }
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: (12 * state.fontScale).clamp(8, 20).toDouble(),
-            ),
-            child: Text(block.text ?? '', style: bodyStyle),
-          );
-        }),
-        const SizedBox(height: 12),
-        Center(
+      );
+    }
+    if (atEnd) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
           child: Text(
-            paragraphs.isEmpty && content.blocks.isNotEmpty ? '— 插画 —' : '— 本章完 —',
+            '— 全书完 —',
             style: mono(size: 10, color: fgSoft, letterSpacing: 2),
           ),
         ),
-      ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: Text(
+          '继续下滑加载下一章',
+          style: serif(size: 11, color: fgSoft.withOpacity(0.8)),
+        ),
+      ),
     );
   }
 }

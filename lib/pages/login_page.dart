@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -40,6 +42,8 @@ class _LoginPageState extends State<LoginPage> {
     final state = AppScope.of(context, listen: false);
     try {
       await state.login(uname, pass);
+      // 登录成功后立即在后台拉取/合并云书架并上传本地书架与进度
+      unawaited(state.syncCloud());
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
@@ -94,7 +98,8 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(height: 10),
                       Text(
                         '使用哔哩轻小说（bilinovel.net）站点账号登录。'
-                        '登录后即可阅读全部书籍、搜索与查看排行；书架与阅读进度保存在本机。',
+                        '登录后即可阅读全部书籍、搜索与查看排行；书架与阅读记录会保存在本机，'
+                        '并自动同步到你的文库云书架。',
                         style: serif(size: 13, height: 1.8, color: kInkSoft),
                       ),
                       const SizedBox(height: 32),

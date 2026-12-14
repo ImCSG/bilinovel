@@ -21,9 +21,13 @@ class ShelfPage extends StatelessWidget {
         child: Column(
           children: [
             PageHeader(
-              eyebrow: 'BOOKSHELF / LOCAL',
+              eyebrow: state.loggedIn ? 'BOOKSHELF / CLOUD' : 'BOOKSHELF / LOCAL',
               title: '我的书架',
               trailing: '${books.length} 本',
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: _CloudSyncBar(state: state),
             ),
             Expanded(
               child: books.isEmpty
@@ -142,6 +146,145 @@ class ShelfPage extends StatelessWidget {
     final title = p.chapterTitle.isEmpty ? '第 ${p.chapterIndex + 1} 章' : p.chapterTitle;
     return '读到 第 ${p.chapterIndex + 1} 章 · $title';
   }
+}
+
+class _CloudSyncBar extends StatelessWidget {
+  final AppState state;
+
+  const _CloudSyncBar({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!state.loggedIn) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: kCard.withOpacity(0.6),
+          border: Border.all(color: kLine),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.cloud_queue, size: 16, color: kInkFaint),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '登录后可将书架与阅读记录同步到云书架',
+                style: serif(size: 11.5, color: kInkSoft),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () async {
+                final ok = await openLoginPage(context);
+                if (!context.mounted) return;
+                if (ok) showToast(context, '登录成功，正在同步云书架');
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: kInk,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                '去登录',
+                style: serif(size: 12, weight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final status = state.syncStatus;
+    final syncing = status == SyncStatus.syncing;
+    final isError = status == SyncStatus.error;
+    final timeText = _formatSyncTime(state.lastSyncAt);
+    String text;
+    if (syncing) {
+      text = '正在同步云书架…';
+    } else if (isError) {
+      text = state.syncError ?? '同步失败，点击重试';
+    } else if (status == SyncStatus.ok) {
+      text = timeText.isEmpty ? '云书架已同步' : '云书架已同步 · $timeText';
+    } else {
+      text = '云书架待同步';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: kCard.withOpacity(0.6),
+        border: Border.all(color: isError ? kDanger.withOpacity(0.4) : kLine),
+      ),
+      child: Row(
+        children: [
+          if (syncing)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 1.6, color: kInkSoft),
+            )
+          else
+            Icon(
+              isError
+                  ? Icons.cloud_off_outlined
+                  : (status == SyncStatus.ok
+                      ? Icons.cloud_done_outlined
+                      : Icons.cloud_queue),
+              size: 16,
+              color: isError ? kDanger : kInkFaint,
+            ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: serif(
+                size: 11.5,
+                color: isError ? kDanger : kInkSoft,
+                height: 1.4,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: syncing
+                ? null
+                : () async {
+                    final ok = await state.syncNow();
+                    if (!context.mounted) return;
+                    showToast(
+                      context,
+                      ok ? '云同步完成' : (state.syncError ?? '同步失败'),
+                    );
+                  },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: kInk,
+              disabledForegroundColor: kInkFaint,
+              side: const BorderSide(color: kLine),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              syncing ? '同步中' : '同步',
+              style: serif(size: 11.5, weight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatSyncTime(DateTime? t) {
+  if (t == null) return '';
+  String two(int n) => n.toString().padLeft(2, '0');
+  final now = DateTime.now();
+  final sameDay =
+      t.year == now.year && t.month == now.month && t.day == now.day;
+  if (sameDay) return '今天 ${two(t.hour)}:${two(t.minute)}';
+  return '${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
 
 class _ShelfItem extends StatelessWidget {
