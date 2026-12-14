@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../store.dart';
+import '../theme.dart';
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final _unameCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  bool _busy = false;
+  bool _obscure = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _unameCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final uname = _unameCtrl.text.trim();
+    final pass = _passCtrl.text;
+    if (uname.isEmpty || pass.isEmpty) {
+      setState(() => _error = '请输入账号和密码');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final state = AppScope.of(context, listen: false);
+    try {
+      await state.login(uname, pass);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = '登录失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kPaper,
+      body: PaperBackdrop(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      icon: const Icon(Icons.arrow_back, color: kInk, size: 20),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'BILINOVEL / ACCOUNT',
+                      style: mono(size: 10, color: kInkFaint, letterSpacing: 2),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(28, 28, 28, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '登录文库账号',
+                        style: serif(
+                          size: 30,
+                          weight: FontWeight.w600,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '使用哔哩轻小说（bilinovel.net）站点账号登录。'
+                        '登录后即可阅读全部书籍、搜索与查看排行；书架与阅读进度保存在本机。',
+                        style: serif(size: 13, height: 1.8, color: kInkSoft),
+                      ),
+                      const SizedBox(height: 32),
+                      _label('USERNAME / 账号'),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _unameCtrl,
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.next,
+                        style: serif(size: 15),
+                        decoration: _inputDecoration('邮箱 / 用户名'),
+                      ),
+                      const SizedBox(height: 20),
+                      _label('PASSWORD / 密码'),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _passCtrl,
+                        enabled: !_busy,
+                        obscureText: _obscure,
+                        onSubmitted: (_) => _submit(),
+                        style: serif(size: 15),
+                        decoration: _inputDecoration('密码').copyWith(
+                          suffixIcon: IconButton(
+                            onPressed: () => setState(() => _obscure = !_obscure),
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 18,
+                              color: kInkFaint,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: kDanger.withOpacity(0.08),
+                            border: Border.all(color: kDanger.withOpacity(0.3)),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: serif(size: 12.5, color: kDanger, height: 1.5),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 28),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          onPressed: _busy ? null : _submit,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: kInk,
+                            foregroundColor: kPaper,
+                            disabledBackgroundColor: kInkFaint,
+                            elevation: 0,
+                            shape: const RoundedRectangleBorder(),
+                          ),
+                          child: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: kPaper,
+                                  ),
+                                )
+                              : Text(
+                                  '登 录',
+                                  style: serif(
+                                    size: 15,
+                                    weight: FontWeight.w600,
+                                    letterSpacing: 4,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.lock_outline, size: 13, color: kInkFaint),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '密码仅用于向官方接口换取登录凭证，不会上传到其他服务器。',
+                              style: serif(size: 11.5, color: kInkFaint, height: 1.6),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _label(String text) => Text(
+        text,
+        style: mono(size: 10, color: kInkFaint, letterSpacing: 1.6),
+      );
+
+  InputDecoration _inputDecoration(String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: serif(size: 14, color: kInkFaint),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        filled: true,
+        fillColor: kCard.withOpacity(0.7),
+        enabledBorder: const OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: kLine),
+        ),
+        disabledBorder: const OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: kLine),
+        ),
+        focusedBorder: const OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: kInk),
+        ),
+      );
+}

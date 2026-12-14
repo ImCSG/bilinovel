@@ -1,0 +1,293 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+class ApiException implements Exception {
+  final int code;
+  final String message;
+
+  ApiException(this.code, this.message);
+
+  bool get isAuthError => code == 401;
+
+  @override
+  String toString() => message;
+}
+
+/// 哔哩轻小说官方 App 接口的最小客户端（参考 bilireader 的逆向文档）。
+/// 所有请求都直接发往 api.readpai.com，不经过任何第三方服务器。
+class BilinovelApi {
+  static const String baseUrl = 'https://api.readpai.com/phone/api/';
+  static const String _appVersionCode = '79';
+  static const String _appVersionName = '1.9.6';
+  static const String _packageName = 'com.linovelib.bilinovel';
+
+  static const Map<String, String> imageHeaders = {
+    'User-Agent':
+        'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
+    'Referer': 'https://www.bilinovel.net/',
+  };
+
+  static const Map<String, String> _headers = {
+    'App-Version-Code': _appVersionCode,
+    'App-Version-Name': _appVersionName,
+    'X-App-Package-Name': _packageName,
+    'Accept-Language': 'zh-CN',
+    'User-Agent': 'okhttp/4.9.3',
+    'Content-Type': 'application/json',
+  };
+
+  String? token;
+
+  Map<String, String> get _requestHeaders => {
+        ..._headers,
+        if (token != null && token!.isNotEmpty) 'Authorization': token!,
+      };
+
+  Future<dynamic> _post(
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? query,
+  }) async {
+    Uri uri = Uri.parse('$baseUrl$path');
+    if (query != null && query.isNotEmpty) {
+      uri = uri.replace(queryParameters: query);
+    }
+    http.Response resp;
+    try {
+      resp = await http
+          .post(
+            uri,
+            headers: _requestHeaders,
+            body: jsonEncode(body ?? <String, dynamic>{}),
+          )
+          .timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw ApiException(-1, '网络超时，请检查网络后重试');
+    } catch (_) {
+      throw ApiException(-1, '网络连接失败，请检查网络后重试');
+    }
+
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(resp.bodyBytes));
+    } catch (_) {
+      if (resp.statusCode == 403) {
+        throw ApiException(403, '请求被站点拒绝，请稍后重试');
+      }
+      throw ApiException(-1, '服务返回异常（HTTP ${resp.statusCode}）');
+    }
+    if (decoded is! Map) {
+      throw ApiException(-1, '服务返回异常，请稍后重试');
+    }
+    final code = asInt(decoded['code'], -1);
+    final msg = asStr(decoded['msg'], '请求失败').trim();
+    if (code != 200) {
+      throw ApiException(code, msg.isEmpty ? '请求失败（$code）' : msg);
+    }
+    return decoded['data'];
+  }
+
+  List<Novel> _novelList(dynamic data) {
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((e) => Novel.fromJson(Map<String, dynamic>.from(e)))
+        .where((n) => n.id > 0 && n.title.isNotEmpty)
+        .toList();
+  }
+
+  /// 首页轮播（只包含 articleid / coverImg / describe，用于补充封面）。
+  Future<List<Map<String, dynamic>>> getCarousel() async {
+    final data = await _post('client/bilinovel/novel/getCarousel');
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  /// 排行榜：type 0 今日推荐 / 1 点击 / 2 新书 / 3 完结 / 4 鲜花 / 5 收藏 / 6 推荐 / 7 更新
+  Future<List<Novel>> getRanking({
+    int type = 0,
+    int page = 1,
+    int limit = 10,
+    String? period,
+  }) async {
+    final data = await _post(
+      'client/bilinovel/novel/getRanking',
+      body: {
+        'page': page,
+        'limit': limit,
+        'type': type,
+        if (period != null) 'period': period,
+      },
+    );
+    return _novelList(data);
+  }
+
+  Future<List<Novel>> getWeekHot({int page = 1, int limit = 10}) async {
+    final data = await _post(
+      'client/bilinovel/novel/getweekhot',
+      body: {'page': page, 'limit': limit},
+    );
+    return _novelList(data);
+  }
+
+  Future<Novel> getNovelInfo(int articleId) async {
+    final data = await _post(
+      'client/bilinovel/novel/getNovelInfo',
+      query: {'countVisit': '1'},
+      body: {'articleid': articleId},
+    );
+    if (data is! Map) throw ApiException(-1, '书籍信息为空');
+    return Novel.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  Future<BookCatalog> getCatalog(int articleId) async {
+    final data = await _post(
+      'client/bilinovel/novel/getchapter',
+      body: {'articleid': articleId},
+    );
+    final volumes = <Volume>[];
+    final flat = <Chapter>[];
+    final rawVolumes = (data is Map ? data['chapters'] : null) as List? ?? [];
+    for (final raw in rawVolumes) {
+      if (raw is! Map) continue;
+      final volId = asInt(raw['chapterid']);
+      final volTitle = asStr(raw['chaptername'], '正文').trim();
+      final list = raw['chapterList'] as List?;
+      if (list != null && list.isNotEmpty) {
+        final chapters = <Chapter>[];
+        for (final item in list) {
+          if (item is! Map) continue;
+          final ch = Chapter.fromJson(Map<String, dynamic>.from(item));
+          if (ch.id > 0) {
+            chapters.add(ch);
+            flat.add(ch);
+          }
+        }
+        if (chapters.isNotEmpty) {
+          volumes.add(Volume(id: volId, title: volTitle, chapters: chapters));
+        }
+      } else {
+        // 没有 chapterList 的条目本身就是章节
+        final ch = Chapter.fromJson(Map<String, dynamic>.from(raw));
+        if (ch.id > 0) {
+          flat.add(ch);
+          if (volumes.isEmpty || volumes.last.title != '正文') {
+            volumes.add(Volume(id: volId, title: '正文', chapters: [ch]));
+          } else {
+            volumes.last.chapters.add(ch);
+          }
+        }
+      }
+    }
+    return BookCatalog(volumes, flat);
+  }
+
+  Future<ChapterContent> getChapterText(int articleId, int chapterId) async {
+    final data = await _post(
+      'client/bilinovel/novel/getNovelText',
+      query: {'articleid': '$articleId', 'chapterid': '$chapterId'},
+    );
+    if (data is! Map) throw ApiException(-1, '章节内容为空');
+    return ChapterContent.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  Future<List<Novel>> search({
+    String? keyword,
+    String? tagName,
+    int page = 1,
+    int size = 20,
+  }) async {
+    final data = await _post(
+      'client/bilinovel/novel/searchNovel',
+      query: {'pageNum': '$page', 'pageSize': '$size'},
+      body: {
+        if (keyword != null && keyword.trim().isNotEmpty)
+          'searchKey': keyword.trim(),
+        if (tagName != null && tagName.trim().isNotEmpty)
+          'tagName': tagName.trim(),
+      },
+    );
+    return _novelList(data);
+  }
+
+  Future<List<String>> getTags() async {
+    final data = await _post('client/bilinovel/novel/tags');
+    if (data is! List) return const [];
+    return data.map((e) => asStr(e).trim()).where((e) => e.isNotEmpty).toList();
+  }
+
+  /// 登录：先取 challenge，再用 md5(challenge|uname|pass|nonce|timestamp) 作为 proof。
+  Future<String> login(String uname, String pass) async {
+    final challengeData = await _post(
+      'client/bilinovel/user/login/challenge',
+      body: {'uname': uname},
+    );
+    if (challengeData is! Map) throw ApiException(-1, '无法获取登录凭证');
+    final challenge = asStr(challengeData['challenge']);
+    final challengeId = asStr(challengeData['challengeId']);
+    if (challenge.isEmpty || challengeId.isEmpty) {
+      throw ApiException(-1, '无法获取登录凭证');
+    }
+    final nonce = _uuidV4NoDash();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final proof = crypto.md5
+        .convert(utf8.encode('$challenge|$uname|$pass|$nonce|$timestamp'))
+        .toString();
+    final loginData = await _post(
+      'client/bilinovel/user/login',
+      body: {
+        'uname': uname,
+        'pass': pass,
+        'challengeId': challengeId,
+        'proof': proof,
+        'nonce': nonce,
+        'timestamp': timestamp,
+      },
+    );
+    if (loginData is! Map) throw ApiException(-1, '登录失败');
+    final newToken = asStr(loginData['token']);
+    if (newToken.isEmpty) throw ApiException(-1, '登录失败：未返回凭证');
+    token = newToken;
+    return newToken;
+  }
+
+  /// 用户信息（登录后可用）；失败返回 null。
+  Future<Map<String, dynamic>?> getUserInfo() async {
+    try {
+      final data = await _post('client/bilinovel/user/getuserInfo');
+      if (data is Map) return Map<String, dynamic>.from(data);
+    } catch (_) {
+      // 忽略：仅用于展示昵称
+    }
+    return null;
+  }
+
+  Future<void> logout() async {
+    try {
+      await _post('client/bilinovel/user/logout');
+    } catch (_) {
+      // 本地仍然清除登录态
+    }
+  }
+
+  static String _uuidV4NoDash() {
+    final rnd = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rnd.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final sb = StringBuffer();
+    for (final b in bytes) {
+      sb.write(b.toRadixString(16).padLeft(2, '0'));
+    }
+    return sb.toString();
+  }
+}
