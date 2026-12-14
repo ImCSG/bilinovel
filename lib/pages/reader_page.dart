@@ -35,6 +35,7 @@ class _ReaderPageState extends State<ReaderPage> {
   bool _authRequired = false;
   String? _error;
   bool _loadingNext = false;
+  bool _loadNextScheduled = false;
   bool _nextAuth = false;
   String? _nextError;
   bool _restoring = false;
@@ -85,8 +86,18 @@ class _ReaderPageState extends State<ReaderPage> {
       _saveProgressNow();
     }
     if (_scroll.position.maxScrollExtent - _scroll.position.pixels < 900) {
-      _loadNext();
+      _scheduleLoadNext();
     }
+  }
+
+  /// 滚动回调可能发生在 layout 阶段，延迟到帧结束后再加载下一章。
+  void _scheduleLoadNext() {
+    if (_loadNextScheduled || _loadingNext || _loading) return;
+    _loadNextScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadNextScheduled = false;
+      if (mounted) _loadNext();
+    });
   }
 
   /// 根据当前视口位置计算正在阅读的章节与章节内进度。
@@ -222,7 +233,7 @@ class _ReaderPageState extends State<ReaderPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       if (_scroll.position.maxScrollExtent - _scroll.position.pixels < 600) {
-        _loadNext();
+        _scheduleLoadNext();
       }
     });
   }

@@ -5,7 +5,6 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../wenku_shelf/archive_carousel.dart';
-import '../wenku_shelf/shim.dart';
 import '../widgets/common.dart';
 import 'detail_page.dart';
 import 'search_page.dart';

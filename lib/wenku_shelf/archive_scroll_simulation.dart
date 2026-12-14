@@ -46,8 +46,6 @@ class ArchiveScrollSimulation extends Simulation {
       position,
       target,
       0,
-      // Exact integer lanes without leaving an almost-centered idle cover.
-      snapToEnd: true,
       tolerance: Tolerance(
         distance: math.min(tolerance.distance, .01),
         velocity: math.min(tolerance.velocity, .1),
