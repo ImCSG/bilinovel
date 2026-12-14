@@ -35,6 +35,16 @@ extension ReaderThemeX on ReaderTheme {
       };
 }
 
+enum ReaderMode { scroll, horizontal, vertical }
+
+extension ReaderModeX on ReaderMode {
+  String get label => switch (this) {
+        ReaderMode.scroll => '上下滚动',
+        ReaderMode.horizontal => '左右翻页',
+        ReaderMode.vertical => '上下翻页',
+      };
+}
+
 class ReadingProgress {
   final int chapterId;
   final String chapterTitle;
@@ -126,6 +136,10 @@ class AppState extends ChangeNotifier {
   ReaderTheme get readerTheme =>
       ReaderTheme.values[(_prefs.getInt('readerTheme') ?? 0).clamp(0, 3).toInt()];
   bool get useSans => _prefs.getBool('useSans') ?? false;
+  ReaderMode get readerMode =>
+      ReaderMode.values[(_prefs.getInt('readerMode') ?? 0).clamp(0, 2).toInt()];
+  double get brightness =>
+      (_prefs.getDouble('brightness') ?? 1.0).clamp(0.3, 1.0).toDouble();
 
   List<Novel> get shelf =>
       _shelf.values.toList()..sort((a, b) {
@@ -885,6 +899,16 @@ class AppState extends ChangeNotifier {
 
   Future<void> setUseSans(bool value) async {
     await _prefs.setBool('useSans', value);
+    notifyListeners();
+  }
+
+  Future<void> setReaderMode(ReaderMode mode) async {
+    await _prefs.setInt('readerMode', mode.index);
+    notifyListeners();
+  }
+
+  Future<void> setBrightness(double value) async {
+    await _prefs.setDouble('brightness', value.clamp(0.3, 1.0).toDouble());
     notifyListeners();
   }
 }
