@@ -54,6 +54,8 @@ class _ArchiveFileCarouselState extends State<ArchiveFileCarousel>
   bool _reduced = false;
   bool _hapticGesture = false;
   int? _lastDetent;
+  Timer? _autoTimer;
+  DateTime? _lastInteraction;
   late final _entrance = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 520),
@@ -78,6 +80,25 @@ class _ArchiveFileCarouselState extends State<ArchiveFileCarousel>
     );
     _entrance.addListener(_pose.inkChanged);
     _active = ValueNotifier(initialIndex);
+    _startAutoAdvance();
+  }
+
+  /// 自动横向滚动：间隔几秒把书架缓缓推到下一本；用户操作后暂停一会儿。
+  void _startAutoAdvance() {
+    _autoTimer?.cancel();
+    _autoTimer = Timer.periodic(const Duration(milliseconds: 4200), (_) {
+      if (!mounted || widget.books.length < 2) return;
+      if (!TickerMode.of(context)) return;
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+      final last = _lastInteraction;
+      if (last != null &&
+          DateTime.now().difference(last) < const Duration(seconds: 6)) {
+        return;
+      }
+      if (_scroll?.position.isScrollingNotifier.value == true) return;
+      unawaited(_centre((_targetIndex ?? _active.value) + 1));
+    });
   }
 
   @override
@@ -197,6 +218,7 @@ class _ArchiveFileCarouselState extends State<ArchiveFileCarousel>
 
   void _open(int index) {
     if (widget.books.isEmpty) return;
+    _lastInteraction = DateTime.now();
     AppHaptics.play(context, HapticCue.action);
     _finishEntrance();
     _command++;
@@ -211,6 +233,7 @@ class _ArchiveFileCarouselState extends State<ArchiveFileCarousel>
 
   @override
   void dispose() {
+    _autoTimer?.cancel();
     _scroll?.removeListener(_scrolled);
     _scroll?.dispose();
     _entrance.removeListener(_pose.inkChanged);
@@ -258,6 +281,7 @@ class _ArchiveFileCarouselState extends State<ArchiveFileCarousel>
                     onNotification: (notification) {
                       if (notification is ScrollStartNotification &&
                           notification.dragDetails != null) {
+                        _lastInteraction = DateTime.now();
                         _finishEntrance();
                         _targetIndex = null;
                         _command++;

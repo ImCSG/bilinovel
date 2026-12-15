@@ -2,7 +2,7 @@ name: bilinovel
 description: "哔哩轻小说阅读器（bilinovel.net），UI 参考 Wenku8_Flutter。"
 publish_to: 'none'
 
-version: 1.3.1+8
+version: 1.3.2+9
 
 environment:
   sdk: ^3.5.0
