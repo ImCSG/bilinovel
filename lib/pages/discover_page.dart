@@ -4,8 +4,8 @@ import '../api.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
-import '../wenku_shelf/archive_carousel.dart';
 import '../widgets/common.dart';
+import '../widgets/spine_shelf.dart';
 import 'detail_page.dart';
 import 'search_page.dart';
 
@@ -190,28 +190,59 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   child: ErrorView(message: _error!, onRetry: _load),
                 )
               else ...[
-                const SizedBox(height: 10),
-                if (carouselBooks.isNotEmpty && _weekHot.isNotEmpty)
-                  ArchiveFileCarousel(
-                    key: ValueKey(
-                      'discover-shelf-${carouselBooks.map((n) => n.id).join('-')}',
+                const SizedBox(height: 14),
+                if (carouselBooks.isNotEmpty && _weekHot.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '本周书架',
+                          style: serif(
+                            size: 17,
+                            weight: FontWeight.w600,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'WEEKLY SHELF',
+                            style: mono(
+                              size: 8.5,
+                              color: kInkFaint,
+                              letterSpacing: 1.4,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.swipe,
+                          size: 13,
+                          color: kInkFaint,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '横向滑动',
+                          style: mono(
+                            size: 9,
+                            color: kInkFaint,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ],
                     ),
-                    books: [
-                      for (final novel in carouselBooks)
-                        ShelfBook.fromNovel(novel),
-                    ],
-                    animateEntrance: true,
-                    onOpen: (book, heroTag) {
-                      final match = carouselBooks.where(
-                        (novel) => novel.id == book.id,
-                      );
-                      if (match.isNotEmpty) {
-                        _openDetail(match.first);
-                      }
-                    },
                   ),
+                  SpineShelf(
+                    key: ValueKey(
+                      'discover-spines-${carouselBooks.map((n) => n.id).join('-')}',
+                    ),
+                    books: carouselBooks,
+                    onOpen: _openDetail,
+                  ),
+                ],
                 if (_today.isNotEmpty) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 18),
                   const _SectionTitle(
                     eyebrow: 'EDITOR\'S PICK',
                     title: '今日推荐',
