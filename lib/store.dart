@@ -130,6 +130,50 @@ class AppState extends ChangeNotifier {
   bool get loggedIn => (api.token ?? '').isNotEmpty;
   Map<String, dynamic>? userInfo;
 
+  int get uid => asInt(userInfo?['uid']);
+  String get email => asStr(userInfo?['email']).trim();
+
+  /// verify 的第 0 位表示邮箱是否已认证（与官方客户端一致）。
+  bool get emailVerified => (asInt(userInfo?['verify']) & 1) == 1;
+
+  int get avatarVersion => asInt(userInfo?['avatar']);
+
+  int _avatarBust = 0;
+
+  /// 头像地址。官方客户端规则：服务端 avatarUrl 优先，
+  /// 为空时用 {uid/1000}/{uid}.jpg 拼出，并附 ?v=<avatar> 作为版本号。
+  /// 本地换头像后再加一层时间戳，避免图片缓存不刷新。
+  String? get avatarUrl {
+    final info = userInfo;
+    if (info == null || !loggedIn) return null;
+    final id = uid;
+    if (id <= 0) return null;
+    var url = asStr(info['avatarUrl']).trim();
+    url = url.replaceFirst('https://www.bilinovel.com/', 'https://api.readpai.com/');
+    url = url.replaceFirst('https://www.linovelib.com/', 'https://api.readpai.com/');
+    if (url.isEmpty) {
+      final bucket = id ~/ 1000;
+      url = 'https://api.readpai.com/files/system/avatar/$bucket/$id.jpg';
+    }
+    final version = avatarVersion;
+    if (version > 0) {
+      final parsed = Uri.tryParse(url);
+      if (parsed != null) {
+        url = parsed
+            .replace(queryParameters: {...parsed.queryParameters, 'v': '$version'})
+            .toString();
+      }
+    }
+    if (_avatarBust > 0) url += (url.contains('?') ? '&' : '?') + 't=$_avatarBust';
+    return url;
+  }
+
+  /// 上传头像成功后调用：刷新版本号并让头像 URL 带上 bust 参数。
+  void bumpAvatarCache() {
+    _avatarBust++;
+    notifyListeners();
+  }
+
   // 阅读偏好
   double get fontScale => (_prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.5).toDouble();
   double get lineHeight => (_prefs.getDouble('lineHeight') ?? 1.85).clamp(1.4, 2.4).toDouble();

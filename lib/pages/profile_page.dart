@@ -1,11 +1,165 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+
+import '../api.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'avatar_crop_page.dart';
+import 'email_verify_page.dart';
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  bool _uploadingAvatar = false;
+
+  Future<void> _ensureLogin() async {
+    final state = AppScope.of(context, listen: false);
+    if (state.loggedIn) return;
+    final ok = await openLoginPage(context);
+    if (!mounted) return;
+    if (ok) await state.refreshUserInfo();
+  }
+
+  Future<void> _openEmailPage() async {
+    await _ensureLogin();
+    if (!mounted) return;
+    final state = AppScope.of(context, listen: false);
+    if (!state.loggedIn) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const EmailVerifyPage()),
+    );
+  }
+
+  Future<void> _changeAvatar() async {
+    await _ensureLogin();
+    if (!mounted) return;
+    final state = AppScope.of(context, listen: false);
+    if (!state.loggedIn) return;
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: kCard,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
+              child: Row(
+                children: [
+                  Text('更换头像',
+                      style: serif(size: 16, weight: FontWeight.w600)),
+                  const Spacer(),
+                  Text('1:1 裁剪 · 120px',
+                      style: mono(size: 9, color: kInkFaint, letterSpacing: 1.4)),
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined,
+                  size: 20, color: kInkSoft),
+              title: Text('从相册选择', style: serif(size: 14)),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined,
+                  size: 20, color: kInkSoft),
+              title: Text('拍照', style: serif(size: 14)),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+            ),
+            ListTile(
+              title: Center(
+                child: Text('取消',
+                    style: serif(size: 13, color: kInkFaint)),
+              ),
+              onTap: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    await _pickAndUpload(source);
+  }
+
+  Future<void> _pickAndUpload(ImageSource source) async {
+    XFile? file;
+    try {
+      file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 92,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showToast(context, '无法打开相册或相机，请检查权限');
+      return;
+    }
+    if (file == null || !mounted) return;
+
+    Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      if (!mounted) return;
+      showToast(context, '读取图片失败，请换一张');
+      return;
+    }
+    if (!mounted) return;
+
+    img.Image? decoded;
+    try {
+      decoded = img.decodeImage(bytes);
+    } catch (_) {
+      decoded = null;
+    }
+    if (decoded == null) {
+      showToast(context, '图片解码失败，请换一张');
+      return;
+    }
+    final upright = img.bakeOrientation(decoded);
+
+    final cropped = await Navigator.of(context).push<Uint8List>(
+      MaterialPageRoute(
+        builder: (_) => AvatarCropPage(
+          previewBytes: Uint8List.fromList(img.encodeJpg(upright, quality: 82)),
+          source: upright,
+        ),
+      ),
+    );
+    if (cropped == null || cropped.isEmpty || !mounted) return;
+    await _uploadAvatar(cropped);
+  }
+
+  Future<void> _uploadAvatar(Uint8List bytes) async {
+    final state = AppScope.of(context, listen: false);
+    setState(() => _uploadingAvatar = true);
+    try {
+      await state.api.uploadAvatar(bytes);
+      await state.refreshUserInfo();
+      state.bumpAvatarCache();
+      if (!mounted) return;
+      showToast(context, '头像已更新，其他设备稍后自动同步');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showToast(context, e.message);
+    } catch (_) {
+      if (!mounted) return;
+      showToast(context, '头像上传失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +177,10 @@ class ProfilePage extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: _UserCard(state: state),
+              child: _UserCard(
+                state: state,
+                onAvatarTap: _changeAvatar,
+              ),
             ),
             const SizedBox(height: 16),
             Padding(
@@ -48,6 +205,20 @@ class ProfilePage extends StatelessWidget {
                 ],
               ),
             ),
+            if (state.loggedIn) ...[
+              const SizedBox(height: 24),
+              const _SectionLabel(eyebrow: 'ACCOUNT', title: '账号'),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _AccountCard(
+                  state: state,
+                  uploadingAvatar: _uploadingAvatar,
+                  onEmailTap: _openEmailPage,
+                  onAvatarTap: _changeAvatar,
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             const _SectionLabel(eyebrow: 'CLOUD', title: '云同步'),
             const SizedBox(height: 8),
@@ -116,7 +287,7 @@ class ProfilePage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _AboutRow(label: '应用', value: '哔哩轻小说阅读器'),
-                    _AboutRow(label: '版本', value: '1.0.0'),
+                    _AboutRow(label: '版本', value: '1.2.2'),
                     _AboutRow(label: '数据来源', value: 'api.readpai.com'),
                     _AboutRow(label: '界面参考', value: 'Wenku8_Flutter'),
                     const SizedBox(height: 10),
@@ -139,8 +310,31 @@ class ProfilePage extends StatelessWidget {
 
 class _UserCard extends StatelessWidget {
   final AppState state;
+  final VoidCallback onAvatarTap;
 
-  const _UserCard({required this.state});
+  const _UserCard({required this.state, required this.onAvatarTap});
+
+  Widget _avatarContent(String avatarChar) {
+    final url = state.avatarUrl;
+    final fallback = Text(
+      avatarChar,
+      style: serif(
+        size: 20,
+        weight: FontWeight.w600,
+        color: state.loggedIn ? kPaper : kInkSoft,
+      ),
+    );
+    if (url == null) return fallback;
+    return Image.network(
+      url,
+      headers: BilinovelApi.avatarHeaders,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => fallback,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -165,21 +359,50 @@ class _UserCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: state.loggedIn ? kInk : kPaperDeep,
-              border: Border.all(color: kLine),
-            ),
-            child: Text(
-              avatarChar,
-              style: serif(
-                size: 20,
-                weight: FontWeight.w600,
-                color: state.loggedIn ? kPaper : kInkSoft,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onAvatarTap,
+            child: SizedBox(
+              width: 60,
+              height: 60,
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    child: Container(
+                      width: 54,
+                      height: 54,
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: kLine),
+                      ),
+                      child: ClipOval(
+                        child: Container(
+                          color: state.loggedIn ? kInk : kPaperDeep,
+                          alignment: Alignment.center,
+                          child: _avatarContent(avatarChar),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 19,
+                      height: 19,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: kCard,
+                        border: Border.all(color: kLine),
+                      ),
+                      child: const Icon(Icons.photo_camera_outlined,
+                          size: 10, color: kInkSoft),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -281,6 +504,142 @@ class _UserCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _AccountCard extends StatelessWidget {
+  final AppState state;
+  final bool uploadingAvatar;
+  final VoidCallback onEmailTap;
+  final VoidCallback onAvatarTap;
+
+  const _AccountCard({
+    required this.state,
+    required this.uploadingAvatar,
+    required this.onEmailTap,
+    required this.onAvatarTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final email = state.email;
+    final verified = state.emailVerified;
+    return Container(
+      decoration: BoxDecoration(
+        color: kCard.withOpacity(0.65),
+        border: Border.all(color: kLine),
+      ),
+      child: Column(
+        children: [
+          _AccountRow(
+            icon: Icons.mark_email_read_outlined,
+            title: '邮箱认证',
+            subtitle: email.isEmpty ? '账号尚未填写邮箱' : email,
+            trailing: _EmailChip(verified: verified),
+            onTap: onEmailTap,
+          ),
+          Container(
+            height: 1,
+            color: kLine,
+            margin: const EdgeInsets.only(left: 42),
+          ),
+          _AccountRow(
+            icon: Icons.photo_camera_outlined,
+            title: '更换头像',
+            subtitle: '上传后在其他设备也会同步显示',
+            trailing: uploadingAvatar
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8,
+                      color: kInkSoft,
+                    ),
+                  )
+                : const Icon(Icons.chevron_right,
+                    size: 18, color: kInkFaint),
+            onTap: uploadingAvatar ? null : onAvatarTap,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget trailing;
+  final VoidCallback? onTap;
+
+  const _AccountRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.trailing,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: kInkSoft),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: serif(size: 13.5, weight: FontWeight.w500)),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: serif(size: 11, color: kInkFaint),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmailChip extends StatelessWidget {
+  final bool verified;
+
+  const _EmailChip({required this.verified});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: verified ? kAccentSoft : kPaperDeep,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kLine),
+      ),
+      child: Text(
+        verified ? '已认证' : '未认证',
+        style: mono(
+          size: 9,
+          color: verified ? kAccent : kInkSoft,
+          letterSpacing: 1,
+        ),
       ),
     );
   }

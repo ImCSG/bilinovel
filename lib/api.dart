@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import 'models.dart';
 
@@ -31,6 +33,15 @@ class BilinovelApi {
     'User-Agent':
         'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
     'Referer': 'https://www.bilinovel.net/',
+  };
+
+  /// 头像图片走同一图床，官方客户端加载时附带站点 Referer 与浏览器 UA。
+  static const Map<String, String> avatarHeaders = {
+    'User-Agent':
+        'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
+    'Referer': 'https://www.linovelib.com/',
+    'Accept': 'image/webp,image/apng,image/*,*/*;q=0.9',
+    'Accept-Language': 'zh-CN,zh;q=0.9',
   };
 
   static const Map<String, String> _headers = {
@@ -77,10 +88,7 @@ class BilinovelApi {
     try {
       decoded = jsonDecode(utf8.decode(resp.bodyBytes));
     } catch (_) {
-      if (resp.statusCode == 403) {
-        throw ApiException(403, '请求被站点拒绝，请稍后重试');
-      }
-      throw ApiException(-1, '服务返回异常（HTTP ${resp.statusCode}）');
+      throw _decodeError(resp);
     }
     if (decoded is! Map) {
       throw ApiException(-1, '服务返回异常，请稍后重试');
@@ -91,6 +99,16 @@ class BilinovelApi {
       throw ApiException(code, msg.isEmpty ? '请求失败（$code）' : msg);
     }
     return decoded['data'];
+  }
+
+  ApiException _decodeError(http.Response resp) {
+    if (resp.statusCode == 403) {
+      return ApiException(403, '请求被站点拒绝，请稍后重试');
+    }
+    if (resp.statusCode == 401) {
+      return ApiException(401, '登录状态已失效，请重新登录');
+    }
+    return ApiException(-1, '服务返回异常（HTTP ${resp.statusCode}）');
   }
 
   List<Novel> _novelList(dynamic data) {
@@ -269,6 +287,65 @@ class BilinovelApi {
       // 忽略：仅用于展示昵称
     }
     return null;
+  }
+
+  /// 邮箱认证：发送 6 位验证码到账号绑定邮箱（需登录）。
+  /// 返回服务端给出的重发间隔（resendAfter，秒），缺省 60。
+  Future<int> sendEmailVerificationCode() async {
+    final data =
+        await _post('client/bilinovel/user/email-verification/code/send');
+    if (data is Map) {
+      final resend = asInt(data['resendAfter'], 60);
+      if (resend > 0) return resend;
+    }
+    return 60;
+  }
+
+  /// 邮箱认证：提交 6 位验证码（需登录）。成功即通过认证。
+  Future<void> confirmEmailVerificationCode(String code) async {
+    await _post(
+      'client/bilinovel/user/email-verification/code/confirm',
+      body: {'code': code.trim()},
+    );
+  }
+
+  /// 上传头像（需登录）。官方客户端用 multipart 表单，
+  /// 字段名 `avatar`、文件名 `avatar.jpg`、内容类型 image/jpeg。
+  /// 返回 {avatar, avatarUrl}。
+  Future<Map<String, dynamic>> uploadAvatar(Uint8List bytes) async {
+    final uri = Uri.parse('${baseUrl}client/bilinovel/user/avatar/upload');
+    final headers = _requestHeaders..remove('Content-Type');
+    final req = http.MultipartRequest('POST', uri)
+      ..headers.addAll(headers)
+      ..files.add(http.MultipartFile.fromBytes(
+        'avatar',
+        bytes,
+        filename: 'avatar.jpg',
+        contentType: MediaType('image', 'jpeg'),
+      ));
+    http.Response resp;
+    try {
+      resp = await http.Response.fromStream(
+        await req.send().timeout(const Duration(seconds: 60)),
+      );
+    } on TimeoutException {
+      throw ApiException(-1, '上传超时，请检查网络后重试');
+    } catch (_) {
+      throw ApiException(-1, '上传失败，请检查网络后重试');
+    }
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(resp.bodyBytes));
+    } catch (_) {
+      throw _decodeError(resp);
+    }
+    if (decoded is! Map) throw ApiException(-1, '服务返回异常，请稍后重试');
+    final code = asInt(decoded['code'], -1);
+    final msg = asStr(decoded['msg'], '上传失败').trim();
+    if (code != 200) throw ApiException(code, msg.isEmpty ? '上传失败' : msg);
+    final data = decoded['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return <String, dynamic>{};
   }
 
   /// 云书架列表：classid -1=全部 0=正在阅读 1=新书关注 2=以后再看
