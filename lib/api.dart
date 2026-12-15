@@ -309,12 +309,49 @@ class BilinovelApi {
     );
   }
 
+  /// 官方 App 对上传类接口加 HMAC-SHA256 请求签名（BNUP2 方案）。
+  /// 服务端缺少该签名会返回 403 “上传请求缺少App签名”。
+  static const String _uploadSigningSecret =
+      'bn-up-sig-v2-7Kq9XzR4mP1sLwE6vH8dNcYbA0fT';
+
+  Map<String, String> _uploadSignatureHeaders(
+    String method,
+    String appPath, {
+    String query = '',
+    required String token,
+  }) {
+    final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+    final random = Random.secure();
+    const hex = '0123456789abcdef';
+    final nonce =
+        List.generate(32, (_) => hex[random.nextInt(16)]).join();
+    final payload = 'BNUP2\n${method.toUpperCase()}\n$appPath\n$query\n'
+        '$timestamp\n$nonce\n$token';
+    final signature = crypto.Hmac(crypto.sha256, utf8.encode(_uploadSigningSecret))
+        .convert(utf8.encode(payload))
+        .toString();
+    return {
+      'X-App-Upload-Timestamp': timestamp,
+      'X-App-Upload-Nonce': nonce,
+      'X-App-Upload-Signature': signature,
+    };
+  }
+
   /// 上传头像（需登录）。官方客户端用 multipart 表单，
   /// 字段名 `avatar`、文件名 `avatar.jpg`、内容类型 image/jpeg。
+  /// 接口额外要求 X-App-Upload-Timestamp / Nonce / Signature 三个签名头。
   /// 返回 {avatar, avatarUrl}。
   Future<Map<String, dynamic>> uploadAvatar(Uint8List bytes) async {
+    if (token == null || token!.isEmpty) {
+      throw ApiException(401, '请先登录');
+    }
     final uri = Uri.parse('${baseUrl}client/bilinovel/user/avatar/upload');
     final headers = _requestHeaders..remove('Content-Type');
+    headers.addAll(_uploadSignatureHeaders(
+      'POST',
+      '/client/bilinovel/user/avatar/upload',
+      token: token!,
+    ));
     final req = http.MultipartRequest('POST', uri)
       ..headers.addAll(headers)
       ..files.add(http.MultipartFile.fromBytes(
