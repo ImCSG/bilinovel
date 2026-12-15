@@ -73,6 +73,24 @@ class _DiscoverPageState extends State<DiscoverPage> {
     );
   }
 
+  /// 书架开页动画结束后，用淡入转场进入详情，衔接更自然。
+  void _openDetailFromShelf(Novel novel) {
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 260),
+        reverseTransitionDuration: const Duration(milliseconds: 200),
+        pageBuilder: (_, __, ___) =>
+            DetailPage(articleId: novel.id, preview: novel),
+        transitionsBuilder: (_, animation, __, child) {
+          return FadeTransition(
+            opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+
   void _openSearch() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const SearchPage()),
@@ -216,20 +234,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
                             ),
                           ),
                         ),
-                        const Icon(
-                          Icons.swipe,
-                          size: 13,
-                          color: kInkFaint,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '横向滑动',
-                          style: mono(
-                            size: 9,
-                            color: kInkFaint,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -238,7 +242,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       'discover-spines-${carouselBooks.map((n) => n.id).join('-')}',
                     ),
                     books: carouselBooks,
-                    onOpen: _openDetail,
+                    onOpen: _openDetailFromShelf,
                   ),
                 ],
                 if (_today.isNotEmpty) ...[
