@@ -46,7 +46,8 @@ class _BookOpenOverlayState extends State<_BookOpenOverlay>
 
   static const double _bookWidth = 132;
   static const double _bookHeight = 188;
-  static const Color _cream = Color(0xFFF7F1E6);
+  static const Color _fallbackInk = Color(0xFF1D1B17);
+  static const Color _fallbackInkSoft = Color(0xFF6E685D);
 
   @override
   void initState() {
@@ -96,6 +97,8 @@ class _BookOpenOverlayState extends State<_BookOpenOverlay>
           final angle =
               math.pi * 0.61 * _seg(t, 0.15, 0.83, Curves.easeInOutCubic);
           final shade = (angle / (math.pi * 0.61)).clamp(0.0, 1.0) * 0.18;
+          // 翻过 90° 后看到封面的背面：固定为白色纸背，不跟随暗色主题。
+          final showingBack = angle > math.pi / 2;
           return Stack(
             children: [
               // 纸色薄幕，突出中间翻开的书。
@@ -123,11 +126,13 @@ class _BookOpenOverlayState extends State<_BookOpenOverlay>
                             transform: Matrix4.identity()
                               ..setEntry(3, 2, 0.0014)
                               ..rotateY(-angle),
-                            child: _buildCover(
-                              novel,
-                              hasCover,
-                              shade,
-                            ),
+                            child: showingBack
+                                ? _buildBackCover()
+                                : _buildCover(
+                                    novel,
+                                    hasCover,
+                                    shade,
+                                  ),
                           ),
                         ],
                       ),
@@ -265,6 +270,39 @@ class _BookOpenOverlayState extends State<_BookOpenOverlay>
     );
   }
 
+  /// 封面翻开后的白色背面：镜像回正，书脊侧有极淡的折痕阴影。
+  Widget _buildBackCover() {
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.rotationY(math.pi),
+      child: Container(
+        width: _bookWidth,
+        height: _bookHeight,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: const Color(0xFF1D1B17).withOpacity(0.35), width: 0.8),
+          borderRadius: const BorderRadius.horizontal(
+            left: Radius.circular(2),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Colors.black.withOpacity(0.10),
+                Colors.black.withOpacity(0.0),
+              ],
+              stops: const [0.0, 0.10],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 封面加载中或失败时的纸色占位：保持极简排版，不露出空白。
   Widget _buildCoverFallback(Novel novel) {
     return Container(
@@ -275,7 +313,7 @@ class _BookOpenOverlayState extends State<_BookOpenOverlay>
         children: [
           Text(
             'NO.${novel.id.toString().padLeft(3, '0')}',
-            style: mono(size: 7.5, color: kInkFaint, letterSpacing: 1),
+            style: mono(size: 7.5, color: _fallbackInkSoft, letterSpacing: 1),
           ),
           const SizedBox(height: 10),
           Text(
@@ -288,16 +326,17 @@ class _BookOpenOverlayState extends State<_BookOpenOverlay>
               weight: FontWeight.w600,
               height: 1.3,
               letterSpacing: 0.5,
+              color: _fallbackInk,
             ),
           ),
           const SizedBox(height: 6),
-          Container(width: 24, height: 0.7, color: kLine),
+          Container(width: 24, height: 0.7, color: _fallbackInkSoft.withOpacity(0.45)),
           const SizedBox(height: 6),
           Text(
             novel.author,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: serif(size: 9.5, color: kInkSoft),
+            style: serif(size: 9.5, color: _fallbackInkSoft),
           ),
         ],
       ),

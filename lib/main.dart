@@ -11,28 +11,54 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      statusBarBrightness: Brightness.light,
-      systemNavigationBarColor: kCard,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
   final state = await AppState.load();
   runApp(AppScope(state: state, child: const BilinovelApp()));
 }
 
-class BilinovelApp extends StatelessWidget {
+class BilinovelApp extends StatefulWidget {
   const BilinovelApp({super.key});
 
   @override
+  State<BilinovelApp> createState() => _BilinovelAppState();
+}
+
+class _BilinovelAppState extends State<BilinovelApp>
+    with WidgetsBindingObserver {
+  Brightness _platformBrightness =
+      WidgetsBinding.instance.platformDispatcher.platformBrightness;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    setState(() {
+      _platformBrightness =
+          WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final brightness = switch (state.themeSetting) {
+      AppThemeSetting.system => _platformBrightness,
+      AppThemeSetting.light => Brightness.light,
+      AppThemeSetting.dark => Brightness.dark,
+    };
     return MaterialApp(
       title: '哔哩轻小说',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
+      theme: buildAppTheme(brightness),
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
       localizationsDelegates: const [
@@ -40,6 +66,10 @@ class BilinovelApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: appSystemUiStyle(),
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const MainShell(),
     );
   }
@@ -83,15 +113,15 @@ class _MainShellState extends State<MainShell> {
           const ProfilePage(),
         ],
       ),
-      bottomNavigationBar: Container(
+      bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           color: kPaper,
-          border: Border(top: BorderSide(color: kLine.withOpacity(0.8))),
+          border: Border(top: BorderSide(color: kLine, width: 0.8)),
         ),
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 56,
+            height: 58,
             child: Row(
               children: List.generate(_tabs.length, (i) {
                 final tab = _tabs[i];
@@ -103,25 +133,19 @@ class _MainShellState extends State<MainShell> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 18,
-                          height: 1.5,
-                          color: active ? kInk : Colors.transparent,
-                        ),
-                        const SizedBox(height: 7),
                         Icon(
                           active ? tab.activeIcon : tab.icon,
-                          size: 21,
+                          size: 22,
                           color: active ? kInk : kInkFaint,
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 4),
                         Text(
                           tab.label,
-                          style: serif(
+                          style: sans(
                             size: 10.5,
                             color: active ? kInk : kInkFaint,
                             weight: active ? FontWeight.w600 : FontWeight.w400,
-                            letterSpacing: 1,
+                            letterSpacing: 0.4,
                           ),
                         ),
                       ],

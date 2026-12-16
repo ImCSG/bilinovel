@@ -128,12 +128,12 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
               _buildTopBar(),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildHeader(),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       if (email.isNotEmpty)
                         _buildMailCard(email: email, verified: verified),
                       if (email.isNotEmpty) const SizedBox(height: 14),
@@ -170,8 +170,8 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
           ),
           Expanded(
             child: Text(
-              '账号 / 邮箱认证',
-              style: mono(size: 10, color: kInkFaint, letterSpacing: 2),
+              '账号',
+              style: sans(size: 12.5, color: kInkFaint),
             ),
           ),
         ],
@@ -183,39 +183,38 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('ACCOUNT / EMAIL',
-            style: mono(size: 10, color: kInkFaint, letterSpacing: 2.4)),
-        const SizedBox(height: 6),
-        Text('邮箱认证',
-            style: serif(size: 28, weight: FontWeight.w700, height: 1.1)),
+        Text(
+          '邮箱认证',
+          style: serif(size: 28, weight: FontWeight.w700, height: 1.15),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '验证绑定邮箱，用于找回账号与接收站点通知。',
+          style: sans(size: 13, color: kInkSoft, height: 1.65),
+        ),
       ],
     );
   }
 
   Widget _buildMailCard({required String email, required bool verified}) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-      decoration: BoxDecoration(
-        color: kCard,
-        border: Border.all(color: kLine),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+      decoration: minimalCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('绑定邮箱',
-              style: mono(size: 9, color: kInkFaint, letterSpacing: 2.2)),
+          Text('绑定邮箱', style: sans(size: 12, color: kInkSoft)),
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(Icons.alternate_email, size: 15, color: kInkSoft),
-              const SizedBox(width: 7),
+              Icon(Icons.alternate_email, size: 15, color: kInkSoft),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   email,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: serif(size: 15, weight: FontWeight.w500),
+                  style: sans(size: 15, weight: FontWeight.w500),
                 ),
               ),
               const SizedBox(width: 8),
@@ -231,11 +230,7 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
     final ready = _codeCtrl.text.trim().length == 6;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-      decoration: BoxDecoration(
-        color: kCard,
-        border: Border.all(color: kLine),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: minimalCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -243,7 +238,7 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
           const SizedBox(height: 6),
           Text(
             '向 $email 发送 6 位验证码，收到后填入下方。',
-            style: serif(size: 12, color: kInkSoft, height: 1.65),
+            style: sans(size: 12.5, color: kInkSoft, height: 1.65),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -256,14 +251,14 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(6),
             ],
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: kMono,
               fontSize: 22,
               letterSpacing: 8,
               fontWeight: FontWeight.w600,
               color: kInk,
             ),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: '······',
               counterText: '',
               hintStyle: TextStyle(
@@ -299,7 +294,7 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
           const SizedBox(height: 12),
           Text(
             '验证码 10 分钟内有效，请勿转给他人。',
-            style: mono(size: 9, color: kInkFaint, letterSpacing: 1.2),
+            style: sans(size: 11.5, color: kInkFaint, height: 1.5),
           ),
         ],
       ),
@@ -308,12 +303,8 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
 
   Widget _buildSuccessCard() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-      decoration: BoxDecoration(
-        color: kCard,
-        border: Border.all(color: kLine),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 20),
+      decoration: minimalCard(),
       child: Column(
         children: [
           Container(
@@ -322,19 +313,18 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: kAccentSoft,
-              border: Border.all(color: kLine),
             ),
-            child: const Icon(Icons.mark_email_read_outlined,
+            child: Icon(Icons.mark_email_read_outlined,
                 size: 25, color: kAccent),
           ),
           const SizedBox(height: 14),
-          Text('Email 验证成功！',
+          Text('邮箱认证成功',
               style: serif(size: 19, weight: FontWeight.w700)),
           const SizedBox(height: 8),
           Text(
-            '恭喜您，Email 验证成功，在个人信息页面可以查看您的 Email 验证状态！',
+            '恭喜您，邮箱已认证成功，在个人信息页面可以查看认证状态。',
             textAlign: TextAlign.center,
-            style: serif(size: 12.5, color: kInkSoft, height: 1.75),
+            style: sans(size: 12.5, color: kInkSoft, height: 1.75),
           ),
           const SizedBox(height: 18),
           _primaryButton(
@@ -349,20 +339,19 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
   Widget _buildEmptyCard() {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      decoration: BoxDecoration(
-        color: kCard,
-        border: Border.all(color: kLine),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: minimalCard(),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.info_outline, size: 18, color: kInkFaint),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(Icons.info_outline, size: 17, color: kInkFaint),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               '账号尚未填写邮箱，请联系管理员处理后再进行认证。',
-              style: serif(size: 13, color: kInkSoft, height: 1.7),
+              style: sans(size: 13, color: kInkSoft, height: 1.7),
             ),
           ),
         ],
@@ -373,18 +362,14 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
   Widget _buildGuestCard() {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      decoration: BoxDecoration(
-        color: kCard,
-        border: Border.all(color: kLine),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: minimalCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('请先登录账号', style: serif(size: 15, weight: FontWeight.w600)),
+          Text('请先登录账号', style: sans(size: 15, weight: FontWeight.w600)),
           const SizedBox(height: 6),
           Text('登录后才能发送验证码并完成邮箱认证。',
-              style: serif(size: 12, color: kInkSoft, height: 1.6)),
+              style: sans(size: 12.5, color: kInkSoft, height: 1.6)),
           const SizedBox(height: 14),
           _primaryButton(
             label: '去登录',
@@ -405,7 +390,7 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
   Widget _buildFootnote() {
     return Text(
       '邮箱认证由哔哩轻小说站点提供，阅读器只代为发送与确认验证码。',
-      style: serif(size: 11, color: kInkFaint, height: 1.7),
+      style: sans(size: 11.5, color: kInkFaint, height: 1.7),
     );
   }
 
@@ -416,20 +401,22 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
       child: FilledButton(
         onPressed: onTap,
         style: FilledButton.styleFrom(
-          backgroundColor: kInk,
-          foregroundColor: kPaper,
-          disabledBackgroundColor: kPaperDeep,
+          backgroundColor: kAccent,
+          foregroundColor: kOnAccent,
+          disabledBackgroundColor: kSurfaceHigh,
+          disabledForegroundColor: kInkFaint,
+          elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(kRadiusSmall),
           ),
           padding: EdgeInsets.zero,
         ),
         child: Text(
           label,
-          style: serif(
-            size: 14.5,
+          style: sans(
+            size: 14,
             weight: FontWeight.w600,
-            color: enabled ? kPaper : kInkFaint,
+            color: enabled ? kOnAccent : kInkFaint,
           ),
         ),
       ),
@@ -446,13 +433,13 @@ class _EmailVerifyPageState extends State<EmailVerifyPage> {
           foregroundColor: kInk,
           side: BorderSide(color: enabled ? kInkSoft : kLine),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(kRadiusSmall),
           ),
           padding: EdgeInsets.zero,
         ),
         child: Text(
           label,
-          style: serif(
+          style: sans(
             size: 13.5,
             weight: FontWeight.w500,
             color: enabled ? kInk : kInkFaint,
@@ -471,18 +458,17 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: verified ? kAccentSoft : kPaperDeep,
+        color: verified ? kAccentSoft : kSurfaceHigh,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kLine),
       ),
       child: Text(
         verified ? '已认证' : '未认证',
-        style: mono(
-          size: 9,
+        style: sans(
+          size: 11,
+          weight: FontWeight.w500,
           color: verified ? kAccent : kInkSoft,
-          letterSpacing: 1,
         ),
       ),
     );

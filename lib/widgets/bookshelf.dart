@@ -6,7 +6,7 @@ import '../models.dart';
 import '../theme.dart';
 import 'common.dart';
 
-/// 仿参考 UI 的 3D 书架转盘：中间一本大封面，两侧是倾斜的书脊，可左右滑动切换。
+/// 简约书架转盘：中间一本封面，两侧是扁平书脊，可左右滑动切换。
 class BookshelfCarousel extends StatefulWidget {
   final List<Novel> books;
   final ValueChanged<Novel> onTap;
@@ -24,6 +24,7 @@ class BookshelfCarousel extends StatefulWidget {
 }
 
 class _BookshelfCarouselState extends State<BookshelfCarousel> {
+  // 固定深色书脊配色，深底白字在亮/暗主题下都保持可读。
   static const _spinePalette = [
     [Color(0xFF2E4057), Color(0xFF4A6079)],
     [Color(0xFF5B4636), Color(0xFF7C6250)],
@@ -61,7 +62,7 @@ class _BookshelfCarouselState extends State<BookshelfCarousel> {
       return SizedBox(
         height: widget.height,
         child: Center(
-          child: Text('书架上还没有书', style: serif(size: 13, color: kInkFaint)),
+          child: Text('书架上还没有书', style: sans(size: 13, color: kInkFaint)),
         ),
       );
     }
@@ -89,44 +90,27 @@ class _BookshelfCarouselState extends State<BookshelfCarousel> {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            // 底部投影
-            Positioned(
-              bottom: 58,
-              child: Container(
-                width: 240,
-                height: 18,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(50),
-                  boxShadow: [
-                    BoxShadow(
-                      color: kInk.withOpacity(0.16),
-                      blurRadius: 22,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-              ),
-            ),
             if (hasSides)
               Positioned(
-                left: 12,
+                left: 16,
                 child: _SpineBook(
                   key: ValueKey('l-${prev.id}'),
                   novel: prev,
-                  colors: _spinePalette[(_index - 1 + books.length) % _spinePalette.length],
-                  angle: 0.32,
+                  colors: _spinePalette[
+                      (_index - 1 + books.length) % _spinePalette.length],
+                  angle: 0.12,
                   dir: -1,
                   onTap: () => widget.onTap(prev),
                 ),
               ),
             if (hasSides)
               Positioned(
-                right: 12,
+                right: 16,
                 child: _SpineBook(
                   key: ValueKey('r-${next.id}'),
                   novel: next,
                   colors: _spinePalette[(_index + 1) % _spinePalette.length],
-                  angle: -0.32,
+                  angle: -0.12,
                   dir: 1,
                   onTap: () => widget.onTap(next),
                 ),
@@ -142,7 +126,7 @@ class _BookshelfCarouselState extends State<BookshelfCarousel> {
                   return FadeTransition(
                     opacity: animation,
                     child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+                      scale: Tween<double>(begin: 0.94, end: 1).animate(animation),
                       child: child,
                     ),
                   );
@@ -155,26 +139,20 @@ class _BookshelfCarouselState extends State<BookshelfCarousel> {
             ),
             // 底部编号与翻页
             Positioned(
-              bottom: 10,
+              bottom: 6,
               left: 24,
               right: 24,
               child: Row(
                 children: [
                   Text(
-                    'NO.${(_index + 1).toString().padLeft(3, '0')}',
-                    style: mono(size: 10, color: kInkFaint, letterSpacing: 1.8),
+                    '${_index + 1} / ${books.length}',
+                    style: sans(size: 12, color: kInkFaint),
                   ),
                   const Spacer(),
                   if (hasSides) ...[
                     _ArrowButton(
                       icon: Icons.chevron_left,
                       onTap: () => _go(-1),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${(_index + 1).toString().padLeft(2, '0')} / '
-                      '${books.length.toString().padLeft(2, '0')}',
-                      style: mono(size: 10, color: kInkSoft, letterSpacing: 1.4),
                     ),
                     const SizedBox(width: 8),
                     _ArrowButton(
@@ -199,58 +177,39 @@ class _CenterBook extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final matrix = Matrix4.identity()
-      ..setEntry(3, 2, 0.0012)
-      ..rotateX(0.06)
-      ..rotateY(-0.12);
-    return Transform(
-      alignment: Alignment.center,
-      transform: matrix,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(5),
-            decoration: BoxDecoration(
-              color: kCard,
-              boxShadow: [
-                BoxShadow(
-                  color: kInk.withOpacity(0.22),
-                  blurRadius: 18,
-                  offset: const Offset(6, 10),
-                ),
-                BoxShadow(
-                  color: kInk.withOpacity(0.10),
-                  blurRadius: 4,
-                  offset: const Offset(1, 2),
-                ),
-              ],
-            ),
-            child: BookCover(
-              url: novel.cover,
-              title: novel.title,
-              width: 132,
-              height: 186,
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: minimalCard(radius: 12),
+          child: BookCover(
+            url: novel.cover,
+            title: novel.title,
+            width: 128,
+            height: 180,
+            radius: 8,
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: 190,
-            child: Text(
-              novel.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: serif(size: 15, weight: FontWeight.w600, letterSpacing: 0.5),
-            ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: 200,
+          child: Text(
+            novel.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: serif(size: 15, weight: FontWeight.w600),
           ),
-          const SizedBox(height: 3),
-          Text(
-            '${novel.author}${novel.statusText.isNotEmpty ? ' · ${novel.statusText}' : ''}',
-            style: serif(size: 11, color: kInkFaint),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          '${novel.author}${novel.statusText.isNotEmpty ? ' · ${novel.statusText}' : ''}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: sans(size: 11.5, color: kInkFaint),
+        ),
+      ],
     );
   }
 }
@@ -276,7 +235,7 @@ class _SpineBook extends StatelessWidget {
     final matrix = Matrix4.identity()
       ..setEntry(3, 2, 0.0014)
       ..rotateY(angle)
-      ..rotateZ(dir * 0.05);
+      ..rotateZ(dir * 0.04);
     return Transform(
       alignment: Alignment.center,
       transform: matrix,
@@ -287,25 +246,23 @@ class _SpineBook extends StatelessWidget {
           children: [
             Container(
               width: 40,
-              height: 142,
+              height: 140,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: colors,
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: kInk.withOpacity(0.18),
-                    blurRadius: 10,
-                    offset: const Offset(2, 6),
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: Colors.white.withOpacity(0.08),
+                  width: 0.8,
+                ),
               ),
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
               child: Column(
                 children: [
-                  Container(width: 16, height: 2, color: Colors.white38),
+                  Container(width: 14, height: 2, color: Colors.white38),
                   const SizedBox(height: 8),
                   Expanded(
                     child: RotatedBox(
@@ -318,15 +275,15 @@ class _SpineBook extends StatelessWidget {
                           style: serif(
                             size: 11,
                             weight: FontWeight.w500,
-                            color: Colors.white.withOpacity(0.9),
-                            letterSpacing: 1.2,
+                            color: Colors.white.withOpacity(0.92),
+                            letterSpacing: 0.8,
                           ),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Container(width: 16, height: 2, color: Colors.white38),
+                  Container(width: 14, height: 2, color: Colors.white38),
                 ],
               ),
             ),
@@ -338,7 +295,7 @@ class _SpineBook extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: serif(size: 10.5, color: kInkSoft),
+                style: sans(size: 10.5, color: kInkSoft),
               ),
             ),
           ],
@@ -360,14 +317,14 @@ class _ArrowButton extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        width: 26,
-        height: 26,
+        width: 28,
+        height: 28,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: kLine),
-          color: kCard.withOpacity(0.6),
+          color: kCard,
+          border: Border.all(color: kLine, width: 0.8),
         ),
-        child: Icon(icon, size: 16, color: kInkSoft),
+        child: Icon(icon, size: 17, color: kInkSoft),
       ),
     );
   }

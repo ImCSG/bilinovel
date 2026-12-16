@@ -57,29 +57,29 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Row(
                 children: [
                   Text('更换头像',
-                      style: serif(size: 16, weight: FontWeight.w600)),
+                      style: sans(size: 16, weight: FontWeight.w600)),
                   const Spacer(),
                   Text('1:1 裁剪 · 120px',
-                      style: mono(size: 9, color: kInkFaint, letterSpacing: 1.4)),
+                      style: sans(size: 11, color: kInkFaint)),
                 ],
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined,
+              leading: Icon(Icons.photo_library_outlined,
                   size: 20, color: kInkSoft),
-              title: Text('从相册选择', style: serif(size: 14)),
+              title: Text('从相册选择', style: sans(size: 14)),
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined,
+              leading: Icon(Icons.photo_camera_outlined,
                   size: 20, color: kInkSoft),
-              title: Text('拍照', style: serif(size: 14)),
+              title: Text('拍照', style: sans(size: 14)),
               onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
             ),
             ListTile(
               title: Center(
                 child: Text('取消',
-                    style: serif(size: 13, color: kInkFaint)),
+                    style: sans(size: 13, color: kInkFaint)),
               ),
               onTap: () => Navigator.of(ctx).pop(),
             ),
@@ -172,7 +172,7 @@ class _ProfilePageState extends State<ProfilePage> {
           padding: const EdgeInsets.only(bottom: 32),
           children: [
             const PageHeader(
-              eyebrow: 'PROFILE / LOCAL',
+              eyebrow: '',
               title: '我的',
             ),
             Padding(
@@ -207,7 +207,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             if (state.loggedIn) ...[
               const SizedBox(height: 24),
-              const _SectionLabel(eyebrow: 'ACCOUNT', title: '账号'),
+              const _SectionLabel(title: '账号'),
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -220,14 +220,14 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ],
             const SizedBox(height: 24),
-            const _SectionLabel(eyebrow: 'CLOUD', title: '云同步'),
+            const _SectionLabel(title: '云同步'),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: _CloudSyncCard(state: state),
             ),
             const SizedBox(height: 24),
-            const _SectionLabel(eyebrow: 'READING', title: '阅读偏好'),
+            const _SectionLabel(title: '阅读偏好'),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -236,10 +236,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   horizontal: 14,
                   vertical: 4,
                 ),
-                decoration: BoxDecoration(
-                  color: kCard.withOpacity(0.65),
-                  border: Border.all(color: kLine),
-                ),
+                decoration: minimalCard(),
                 child: Column(
                   children: [
                     _PrefRow(
@@ -262,7 +259,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           Expanded(
                             child: Text(
                               '在阅读页右上角「AA」中随时调整',
-                              style: serif(size: 11, color: kInkFaint),
+                              style: sans(size: 11, color: kInkFaint),
                             ),
                           ),
                         ],
@@ -273,21 +270,25 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
             const SizedBox(height: 24),
-            const _SectionLabel(eyebrow: 'ABOUT', title: '关于'),
+            const _SectionLabel(title: '外观'),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _AppearanceCard(state: state),
+            ),
+            const SizedBox(height: 24),
+            const _SectionLabel(title: '关于'),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: kCard.withOpacity(0.65),
-                  border: Border.all(color: kLine),
-                ),
+                decoration: minimalCard(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _AboutRow(label: '应用', value: '哔哩轻小说阅读器'),
-                    _AboutRow(label: '版本', value: '1.3.2'),
+                    _AboutRow(label: '版本', value: '1.4.0'),
                     _AboutRow(label: '数据来源', value: 'api.readpai.com'),
                     _AboutRow(label: '界面参考', value: 'Wenku8_Flutter'),
                     const SizedBox(height: 10),
@@ -295,7 +296,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       '本应用为第三方阅读工具，仅调用哔哩轻小说（bilinovel.net）官方接口展示内容；'
                       '小说与插图的版权归原作者及站点所有。书架与阅读记录保存在本机，'
                       '登录后同时同步到文库云书架。',
-                      style: serif(size: 11.5, color: kInkFaint, height: 1.7),
+                      style: sans(size: 11.5, color: kInkFaint, height: 1.7),
                     ),
                   ],
                 ),
@@ -318,7 +319,7 @@ class _UserCard extends StatelessWidget {
     final url = state.avatarUrl;
     final fallback = Text(
       avatarChar,
-      style: serif(
+      style: sans(
         size: 20,
         weight: FontWeight.w600,
         color: state.loggedIn ? kPaper : kInkSoft,
@@ -353,10 +354,7 @@ class _UserCard extends StatelessWidget {
     final avatarChar = display.isNotEmpty ? display.characters.first : '读';
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kCard.withOpacity(0.75),
-        border: Border.all(color: kLine),
-      ),
+      decoration: minimalCard(),
       child: Row(
         children: [
           GestureDetector(
@@ -398,7 +396,7 @@ class _UserCard extends StatelessWidget {
                         color: kCard,
                         border: Border.all(color: kLine),
                       ),
-                      child: const Icon(Icons.photo_camera_outlined,
+                      child: Icon(Icons.photo_camera_outlined,
                           size: 10, color: kInkSoft),
                     ),
                   ),
@@ -415,14 +413,14 @@ class _UserCard extends StatelessWidget {
                   state.loggedIn ? display : '未登录',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: serif(size: 17, weight: FontWeight.w600),
+                  style: sans(size: 17, weight: FontWeight.w600),
                 ),
                 const SizedBox(height: 5),
                 Text(
                   state.loggedIn
                       ? '已登录文库账号 · 书架与阅读记录自动同步到云书架'
                       : '登录后可阅读全部书籍、搜索与查看个人书架',
-                  style: serif(size: 11.5, color: kInkFaint, height: 1.5),
+                  style: sans(size: 11.5, color: kInkFaint, height: 1.5),
                 ),
               ],
             ),
@@ -437,25 +435,25 @@ class _UserCard extends StatelessWidget {
                     backgroundColor: kCard,
                     title: Text(
                       '退出登录',
-                      style: serif(size: 16, weight: FontWeight.w600),
+                      style: sans(size: 16, weight: FontWeight.w600),
                     ),
                     content: Text(
                       '退出后需要重新登录才能阅读需要账号的书籍，本地书架与阅读进度不会丢失。',
-                      style: serif(size: 13, color: kInkSoft, height: 1.6),
+                      style: sans(size: 13, color: kInkSoft, height: 1.6),
                     ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.of(ctx).pop(false),
                         child: Text(
                           '取消',
-                          style: serif(size: 13, color: kInkSoft),
+                          style: sans(size: 13, color: kInkSoft),
                         ),
                       ),
                       TextButton(
                         onPressed: () => Navigator.of(ctx).pop(true),
                         child: Text(
                           '退出',
-                          style: serif(
+                          style: sans(
                             size: 13,
                             color: kDanger,
                             weight: FontWeight.w600,
@@ -471,14 +469,14 @@ class _UserCard extends StatelessWidget {
               },
               style: OutlinedButton.styleFrom(
                 foregroundColor: kInkSoft,
-                side: const BorderSide(color: kLine),
+                side: BorderSide(color: kLine),
                 shape: const StadiumBorder(),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 8,
                 ),
               ),
-              child: Text('退出', style: serif(size: 12)),
+              child: Text('退出', style: sans(size: 12)),
             )
           else
             ElevatedButton(
@@ -500,7 +498,7 @@ class _UserCard extends StatelessWidget {
               ),
               child: Text(
                 '登录',
-                style: serif(size: 13, weight: FontWeight.w600),
+                style: sans(size: 13, weight: FontWeight.w600),
               ),
             ),
         ],
@@ -527,10 +525,8 @@ class _AccountCard extends StatelessWidget {
     final email = state.email;
     final verified = state.emailVerified;
     return Container(
-      decoration: BoxDecoration(
-        color: kCard.withOpacity(0.65),
-        border: Border.all(color: kLine),
-      ),
+      decoration: minimalCard(),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           _AccountRow(
@@ -550,7 +546,7 @@ class _AccountCard extends StatelessWidget {
             title: '更换头像',
             subtitle: '上传后在其他设备也会同步显示',
             trailing: uploadingAvatar
-                ? const SizedBox(
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
@@ -558,7 +554,7 @@ class _AccountCard extends StatelessWidget {
                       color: kInkSoft,
                     ),
                   )
-                : const Icon(Icons.chevron_right,
+                : Icon(Icons.chevron_right,
                     size: 18, color: kInkFaint),
             onTap: uploadingAvatar ? null : onAvatarTap,
           ),
@@ -599,13 +595,13 @@ class _AccountRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: serif(size: 13.5, weight: FontWeight.w500)),
+                      style: sans(size: 13.5, weight: FontWeight.w500)),
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: serif(size: 11, color: kInkFaint),
+                    style: sans(size: 11, color: kInkFaint),
                   ),
                 ],
               ),
@@ -635,10 +631,10 @@ class _EmailChip extends StatelessWidget {
       ),
       child: Text(
         verified ? '已认证' : '未认证',
-        style: mono(
-          size: 9,
+        style: sans(
+          size: 10.5,
           color: verified ? kAccent : kInkSoft,
-          letterSpacing: 1,
+          weight: FontWeight.w500,
         ),
       ),
     );
@@ -660,10 +656,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      decoration: BoxDecoration(
-        color: kCard.withOpacity(0.65),
-        border: Border.all(color: kLine),
-      ),
+      decoration: minimalCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -672,7 +665,7 @@ class _StatCard extends StatelessWidget {
             children: [
               Text(
                 value,
-                style: serif(
+                style: sans(
                   size: 24,
                   weight: FontWeight.w600,
                   height: 1.0,
@@ -681,14 +674,14 @@ class _StatCard extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 unit,
-                style: serif(size: 11, color: kInkFaint),
+                style: sans(size: 11, color: kInkFaint),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
             label,
-            style: mono(size: 9, color: kInkFaint, letterSpacing: 1.2),
+            style: sans(size: 11, color: kInkFaint),
           ),
         ],
       ),
@@ -706,18 +699,15 @@ class _CloudSyncCard extends StatelessWidget {
     if (!state.loggedIn) {
       return Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: kCard.withOpacity(0.65),
-          border: Border.all(color: kLine),
-        ),
+        decoration: minimalCard(),
         child: Row(
           children: [
-            const Icon(Icons.cloud_queue, size: 20, color: kInkFaint),
+            Icon(Icons.cloud_queue, size: 20, color: kInkFaint),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 '未登录。登录后可把书架与阅读记录同步到文库云书架。',
-                style: serif(size: 12, color: kInkSoft, height: 1.6),
+                style: sans(size: 12, color: kInkSoft, height: 1.6),
               ),
             ),
             const SizedBox(width: 8),
@@ -729,11 +719,11 @@ class _CloudSyncCard extends StatelessWidget {
               },
               style: OutlinedButton.styleFrom(
                 foregroundColor: kInk,
-                side: const BorderSide(color: kLine),
+                side: BorderSide(color: kLine),
                 shape: const StadiumBorder(),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               ),
-              child: Text('去登录', style: serif(size: 12)),
+              child: Text('去登录', style: sans(size: 12)),
             ),
           ],
         ),
@@ -756,9 +746,8 @@ class _CloudSyncCard extends StatelessWidget {
     final detail = timeText.isEmpty ? '尚未同步过' : '上次同步：$timeText';
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: kCard.withOpacity(0.65),
-        border: Border.all(color: isError ? kDanger.withOpacity(0.4) : kLine),
+      decoration: minimalCard(
+        color: isError ? kDanger.withOpacity(0.08) : kCard,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -766,7 +755,7 @@ class _CloudSyncCard extends StatelessWidget {
           Row(
             children: [
               if (syncing)
-                const SizedBox(
+                SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
@@ -788,7 +777,7 @@ class _CloudSyncCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   statusText,
-                  style: serif(
+                  style: sans(
                     size: 13,
                     weight: FontWeight.w500,
                     color: isError ? kDanger : kInk,
@@ -811,14 +800,14 @@ class _CloudSyncCard extends StatelessWidget {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: kInk,
                   disabledForegroundColor: kInkFaint,
-                  side: const BorderSide(color: kLine),
+                  side: BorderSide(color: kLine),
                   shape: const StadiumBorder(),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 ),
                 child: Text(
                   syncing ? '同步中' : '立即同步',
-                  style: serif(size: 12, weight: FontWeight.w600),
+                  style: sans(size: 12, weight: FontWeight.w600),
                 ),
               ),
             ],
@@ -826,12 +815,12 @@ class _CloudSyncCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '同步账号：${state.uname.isNotEmpty ? state.uname : '已登录'} · $detail',
-            style: serif(size: 11, color: kInkFaint, height: 1.5),
+            style: sans(size: 11, color: kInkFaint, height: 1.5),
           ),
           const SizedBox(height: 4),
           Text(
             '书架增减与阅读进度会自动上传；离线或失败时不影响本地阅读，恢复后可手动同步。',
-            style: serif(size: 11, color: kInkFaint, height: 1.6),
+            style: sans(size: 11, color: kInkFaint, height: 1.6),
           ),
         ],
       ),
@@ -850,29 +839,83 @@ String _formatSyncTime(DateTime? t) {
 }
 
 class _SectionLabel extends StatelessWidget {
-  final String eyebrow;
   final String title;
 
-  const _SectionLabel({required this.eyebrow, required this.title});
+  const _SectionLabel({required this.title});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Text(
+        title,
+        style: serif(size: 17, weight: FontWeight.w600, letterSpacing: 0.5),
+      ),
+    );
+  }
+}
+
+class _AppearanceCard extends StatelessWidget {
+  final AppState state;
+
+  const _AppearanceCard({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final current = state.themeSetting;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: minimalCard(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            title,
-            style: serif(size: 17, weight: FontWeight.w600, letterSpacing: 1),
+            '主题外观',
+            style: sans(size: 13, color: kInkSoft),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final setting in AppThemeSetting.values) ...[
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => state.setThemeSetting(setting),
+                    behavior: HitTestBehavior.opaque,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: current == setting ? kInk : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: current == setting ? kInk : kLine,
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Text(
+                        setting.label,
+                        style: sans(
+                          size: 12.5,
+                          color: current == setting ? kPaper : kInkSoft,
+                          weight: current == setting
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (setting != AppThemeSetting.values.last)
+                  const SizedBox(width: 8),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
           Text(
-            eyebrow,
-            style: mono(size: 8.5, color: kInkFaint, letterSpacing: 1.6),
+            '深色模式会对整个应用（发现、书架、排行、详情、阅读器界面、我的）生效。',
+            style: sans(size: 11, color: kInkFaint, height: 1.5),
           ),
-          const Spacer(),
-          Container(width: 22, height: 1, color: kInkFaint),
         ],
       ),
     );
@@ -891,11 +934,11 @@ class _PrefRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Text(label, style: serif(size: 13, color: kInkSoft)),
+          Text(label, style: sans(size: 13.5, color: kInkSoft)),
           const Spacer(),
           Text(
             value,
-            style: serif(size: 13, weight: FontWeight.w500, color: kInk),
+            style: sans(size: 13.5, weight: FontWeight.w500, color: kInk),
           ),
         ],
       ),
@@ -919,13 +962,13 @@ class _AboutRow extends StatelessWidget {
             width: 68,
             child: Text(
               label,
-              style: mono(size: 9.5, color: kInkFaint, letterSpacing: 0.8),
+              style: sans(size: 12, color: kInkFaint),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: serif(size: 12.5, color: kInkSoft),
+              style: sans(size: 12.5, color: kInkSoft),
             ),
           ),
         ],

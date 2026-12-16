@@ -126,11 +126,8 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text('裁剪失败，请换一张图片试试',
-              style: serif(size: 13, color: kPaper)),
-          backgroundColor: kInk,
-          behavior: SnackBarBehavior.floating,
+        const SnackBar(
+          content: Text('裁剪失败，请换一张图片试试'),
         ),
       );
     }
@@ -210,26 +207,29 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
         children: [
           IconButton(
             icon: const Icon(Icons.close, size: 20),
-            color: kInkSoft,
+            color: kInk,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
+          const SizedBox(width: 4),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('AVATAR / CROP',
-                    style: mono(size: 9, color: kInkFaint, letterSpacing: 2.2)),
-                const SizedBox(height: 2),
-                Text('裁剪头像', style: serif(size: 16, weight: FontWeight.w600)),
-              ],
+            child: Text(
+              '裁剪头像',
+              style: serif(size: 17, weight: FontWeight.w600),
             ),
           ),
           TextButton(
             onPressed: _busy ? null : _done,
+            style: TextButton.styleFrom(
+              foregroundColor: kAccent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(kRadiusSmall),
+              ),
+            ),
             child: Text(
               _busy ? '处理中…' : '完成',
-              style: serif(
-                size: 14, weight: FontWeight.w600,
+              style: sans(
+                size: 14,
+                weight: FontWeight.w600,
                 color: _busy ? kInkFaint : kAccent,
               ),
             ),
@@ -241,18 +241,31 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
 
   Widget _buildFooter() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+      padding: const EdgeInsets.fromLTRB(20, 12, 12, 16),
       child: Row(
         children: [
           Expanded(
             child: Text(
               '双指缩放、拖动调整位置，保存为 120 × 120 方形头像。',
-              style: serif(size: 11.5, color: kInkSoft, height: 1.6),
+              style: sans(size: 12, color: kInkSoft, height: 1.6),
             ),
           ),
           TextButton(
             onPressed: _reset,
-            child: Text('还原', style: mono(size: 10, color: kInkSoft)),
+            style: TextButton.styleFrom(
+              foregroundColor: kInkSoft,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(kRadiusSmall),
+              ),
+            ),
+            child: Text(
+              '还原',
+              style: sans(
+                size: 13,
+                weight: FontWeight.w500,
+                color: kInkSoft,
+              ),
+            ),
           ),
         ],
       ),

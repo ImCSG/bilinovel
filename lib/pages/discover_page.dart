@@ -123,53 +123,26 @@ class _DiscoverPageState extends State<DiscoverPage> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              // 顶部报头
+              // 顶部标题与搜索
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 16, 0),
+                padding: const EdgeInsets.fromLTRB(20, 14, 16, 0),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Text(
-                              '哔哩轻小说',
-                              style: serif(
-                                size: 25,
-                                weight: FontWeight.w600,
-                                letterSpacing: 2,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                border: Border.all(color: kInk, width: 0.8),
-                              ),
-                              child: Text(
-                                'BILINOVEL',
-                                style: mono(
-                                  size: 8,
-                                  color: kInk,
-                                  letterSpacing: 1.1,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
                         Text(
-                          'READING ARCHIVE / 阅读文库',
-                          style: mono(
-                            size: 9.5,
-                            color: kInkFaint,
-                            letterSpacing: 2.2,
+                          '哔哩轻小说',
+                          style: serif(
+                            size: 24,
+                            weight: FontWeight.w600,
+                            letterSpacing: 1,
                           ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '每天发现一本好书',
+                          style: sans(size: 11.5, color: kInkFaint),
                         ),
                       ],
                     ),
@@ -186,26 +159,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 child: GestureDetector(
                   onTap: _openSearch,
+                  behavior: HitTestBehavior.opaque,
                   child: Container(
                     height: 42,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: kCard.withOpacity(0.75),
-                      border: Border.all(color: kLine),
-                      borderRadius: BorderRadius.circular(2),
+                      color: kCard,
+                      border: Border.all(color: kLine, width: 0.8),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.search, size: 17, color: kInkFaint),
+                        Icon(Icons.search, size: 17, color: kInkFaint),
                         const SizedBox(width: 8),
                         Text(
                           '搜索书名、作者或标签',
-                          style: serif(size: 13, color: kInkFaint),
-                        ),
-                        const Spacer(),
-                        Text(
-                          'SEARCH',
-                          style: mono(size: 8.5, color: kInkFaint),
+                          style: sans(size: 13.5, color: kInkFaint),
                         ),
                       ],
                     ),
@@ -242,10 +211,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   ),
                 if (_today.isNotEmpty) ...[
                   const SizedBox(height: 18),
-                  const _SectionTitle(
-                    eyebrow: 'EDITOR\'S PICK',
-                    title: '今日推荐',
-                  ),
+                  const _SectionTitle(title: '今日推荐'),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 208,
@@ -264,10 +230,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 ],
                 if (_click.isNotEmpty) ...[
                   const SizedBox(height: 20),
-                  const _SectionTitle(
-                    eyebrow: 'WEEKLY RANKING',
-                    title: '本周热榜',
-                  ),
+                  const _SectionTitle(title: '本周热榜'),
                   const SizedBox(height: 4),
                   ...List.generate(
                     _click.take(8).length,
@@ -278,7 +241,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     ),
                   ),
                 ],
-                const EndMark(text: '— ARCHIVE END —'),
+                const EndMark(text: '已经到底了'),
               ],
             ],
           ),
@@ -304,8 +267,8 @@ class _CircleIconButton extends StatelessWidget {
         height: 36,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: kLine),
-          color: kCard.withOpacity(0.6),
+          border: Border.all(color: kLine, width: 0.8),
+          color: kCard,
         ),
         child: Icon(icon, size: 18, color: kInk),
       ),
@@ -314,35 +277,21 @@ class _CircleIconButton extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  final String eyebrow;
   final String title;
 
-  const _SectionTitle({required this.eyebrow, required this.title});
+  const _SectionTitle({required this.title});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            title,
-            style: serif(
-              size: 19,
-              weight: FontWeight.w600,
-              letterSpacing: 1,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              eyebrow,
-              style: mono(size: 9, color: kInkFaint, letterSpacing: 1.6),
-            ),
-          ),
-          Container(width: 26, height: 1, color: kInkFaint),
-        ],
+      child: Text(
+        title,
+        style: serif(
+          size: 18,
+          weight: FontWeight.w600,
+          letterSpacing: 0.6,
+        ),
       ),
     );
   }
@@ -359,19 +308,19 @@ class _RankRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      splashColor: kLine.withOpacity(0.4),
-      highlightColor: kLine.withOpacity(0.2),
+      splashColor: kLine.withOpacity(0.35),
+      highlightColor: kLine.withOpacity(0.18),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
         child: Row(
           children: [
             SizedBox(
-              width: 34,
+              width: 24,
               child: Text(
-                rank.toString().padLeft(2, '0'),
-                style: mono(
-                  size: 17,
-                  color: rank <= 3 ? kInk : kInkFaint,
+                '${rank}',
+                style: sans(
+                  size: 14,
+                  color: rank <= 3 ? kAccent : kInkFaint,
                   weight: FontWeight.w600,
                 ),
               ),
@@ -379,8 +328,9 @@ class _RankRow extends StatelessWidget {
             BookCover(
               url: novel.cover,
               title: novel.title,
-              width: 44,
-              height: 60,
+              width: 42,
+              height: 58,
+              radius: 6,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -391,18 +341,18 @@ class _RankRow extends StatelessWidget {
                     novel.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: serif(
-                      size: 14.5,
-                      weight: FontWeight.w600,
+                    style: sans(
+                      size: 14,
+                      weight: FontWeight.w500,
                       height: 1.3,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     novel.author,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: serif(size: 11.5, color: kInkSoft),
+                    style: sans(size: 11.5, color: kInkSoft),
                   ),
                   const SizedBox(height: 4),
                   Row(
@@ -413,21 +363,19 @@ class _RankRow extends StatelessWidget {
                             novel.tags.take(2).join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: mono(size: 9, color: kInkFaint, letterSpacing: 0.6),
+                            style: sans(size: 10.5, color: kInkFaint),
                           ),
                         ),
                       if (novel.wordsText.isNotEmpty)
                         Text(
                           novel.wordsText,
-                          style: mono(size: 9, color: kInkFaint, letterSpacing: 0.6),
+                          style: sans(size: 10.5, color: kInkFaint),
                         ),
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Icon(Icons.chevron_right, size: 18, color: kInkFaint),
           ],
         ),
       ),

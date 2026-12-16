@@ -34,7 +34,7 @@ class BookCover extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.menu_book_outlined, color: kInkFaint, size: 26),
+              Icon(Icons.menu_book_outlined, color: kInkFaint, size: 26),
               if (title != null) ...[
                 const SizedBox(height: 6),
                 Text(
@@ -86,7 +86,7 @@ class LoadingView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(
+            SizedBox(
               width: 22,
               height: 22,
               child: CircularProgressIndicator(
@@ -95,7 +95,7 @@ class LoadingView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            Text(label, style: mono(size: 11, color: kInkFaint)),
+            Text(label, style: sans(size: 12.5, color: kInkFaint, letterSpacing: 0.3)),
           ],
         ),
       ),
@@ -117,7 +117,7 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined, color: kInkFaint, size: 30),
+            Icon(Icons.cloud_off_outlined, color: kInkFaint, size: 30),
             const SizedBox(height: 12),
             Text(
               message,
@@ -130,11 +130,11 @@ class ErrorView extends StatelessWidget {
                 onPressed: onRetry,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: kInk,
-                  side: const BorderSide(color: kLine),
+                  side: BorderSide(color: kLine),
                   shape: const StadiumBorder(),
                   padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                 ),
-                child: Text('重试', style: mono(size: 12)),
+                child: Text('重试', style: sans(size: 13, color: kInk, weight: FontWeight.w500)),
               ),
             ],
           ],
@@ -155,7 +155,7 @@ class EndMark extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 28),
       child: Center(
-        child: Text(text, style: mono(size: 11, color: kInkFaint, letterSpacing: 2)),
+        child: Text(text, style: sans(size: 12, color: kInkFaint, letterSpacing: 1.2)),
       ),
     );
   }
@@ -169,7 +169,7 @@ void showToast(BuildContext context, String message) {
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message, style: serif(size: 13, color: kPaper)),
+        content: Text(message, style: sans(size: 13.5, color: kPaper)),
         backgroundColor: kInk,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
@@ -220,30 +220,37 @@ class PageHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  eyebrow,
-                  style: mono(size: 10, color: kInkFaint, letterSpacing: 2),
-                ),
-                const SizedBox(height: 4),
+                if (eyebrow.isNotEmpty) ...[
+                  Text(
+                    eyebrow,
+                    style: sans(
+                      size: 11,
+                      color: kInkFaint,
+                      letterSpacing: 0.6,
+                      weight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
                       title,
                       style: serif(
-                        size: 26,
+                        size: 25,
                         weight: FontWeight.w600,
-                        letterSpacing: 1.5,
-                        height: 1.1,
+                        letterSpacing: 0.8,
+                        height: 1.15,
                       ),
                     ),
                     if (trailing != null) ...[
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 3),
+                        padding: const EdgeInsets.only(bottom: 2),
                         child: Text(
                           trailing!,
-                          style: mono(size: 10, color: kInkFaint, letterSpacing: 1.2),
+                          style: sans(size: 11.5, color: kInkFaint),
                         ),
                       ),
                     ],
@@ -291,6 +298,7 @@ class NovelTile extends StatelessWidget {
                   title: novel.title,
                   width: width,
                   height: width * 1.38,
+                  radius: 8,
                 ),
                 if (badge != null)
                   Positioned(
@@ -298,10 +306,13 @@ class NovelTile extends StatelessWidget {
                     top: 0,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                      color: kInk.withOpacity(0.82),
+                      decoration: BoxDecoration(
+                        color: kInk.withOpacity(0.86),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
                       child: Text(
                         badge!,
-                        style: mono(size: 9, color: kPaper, letterSpacing: 1),
+                        style: sans(size: 9.5, color: kPaper, letterSpacing: 0.4),
                       ),
                     ),
                   ),
@@ -312,14 +323,14 @@ class NovelTile extends StatelessWidget {
               novel.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: serif(size: 13, weight: FontWeight.w600, height: 1.3),
+              style: sans(size: 13, weight: FontWeight.w500, height: 1.3),
             ),
             const SizedBox(height: 2),
             Text(
               novel.author,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: serif(size: 11, color: kInkFaint),
+              style: sans(size: 11, color: kInkFaint),
             ),
           ],
         ),

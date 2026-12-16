@@ -147,51 +147,69 @@ class _SearchPageState extends State<SearchPage> {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 16, 4),
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
                 child: Row(
                   children: [
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.arrow_back, color: kInk, size: 20),
+                      icon: Icon(Icons.arrow_back, color: kInk, size: 20),
                     ),
                     Expanded(
-                      child: TextField(
-                        controller: _ctrl,
-                        autofocus: false,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (_) {
-                          setState(() => _selectedTag = null);
-                          _search();
-                        },
-                        style: serif(size: 15),
-                        decoration: InputDecoration(
-                          hintText: '搜索书名、作者或标签',
-                          isDense: true,
-                          filled: false,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 8,
-                          ),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: const UnderlineInputBorder(
-                            borderSide: BorderSide(color: kInk),
-                          ),
+                      child: Container(
+                        height: 42,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: minimalCard(radius: 12),
+                        child: Row(
+                          children: [
+                            Icon(Icons.search, size: 18, color: kInkFaint),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _ctrl,
+                                autofocus: false,
+                                textInputAction: TextInputAction.search,
+                                onSubmitted: (_) {
+                                  setState(() => _selectedTag = null);
+                                  _search();
+                                },
+                                style: sans(size: 14.5),
+                                decoration: const InputDecoration(
+                                  hintText: '搜索书名、作者或标签',
+                                  isDense: true,
+                                  filled: false,
+                                  contentPadding: EdgeInsets.zero,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      onTap: _search,
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Text(
-                          '搜索',
-                          style: serif(
-                            size: 14,
-                            weight: FontWeight.w600,
-                            color: kInk,
-                          ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: _search,
+                      style: TextButton.styleFrom(
+                        backgroundColor: kAccent,
+                        foregroundColor: kOnAccent,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        '搜索',
+                        style: sans(
+                          size: 13.5,
+                          weight: FontWeight.w600,
+                          color: kOnAccent,
                         ),
                       ),
                     ),
@@ -200,35 +218,33 @@ class _SearchPageState extends State<SearchPage> {
               ),
               if (!state.loggedIn)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
                   child: GestureDetector(
                     onTap: () async {
                       final ok = await openLoginPage(context);
                       if (ok && _searched) _search();
                     },
+                    behavior: HitTestBehavior.opaque,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
+                        horizontal: 14,
+                        vertical: 10,
                       ),
-                      decoration: BoxDecoration(
-                        color: kAccentSoft.withOpacity(0.7),
-                        border: Border.all(color: kLine),
-                      ),
+                      decoration: minimalCard(color: kAccentSoft, radius: 12),
                       child: Row(
                         children: [
-                          const Icon(Icons.info_outline, size: 15, color: kAccent),
+                          Icon(Icons.info_outline, size: 16, color: kAccent),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '搜索功能需要登录文库账号，点此登录',
-                              style: serif(size: 12, color: kInkSoft),
+                              '搜索功能需要登录文库账号',
+                              style: sans(size: 12.5, color: kInkSoft),
                             ),
                           ),
                           Text(
-                            '登录 ›',
-                            style: serif(
-                              size: 12,
+                            '去登录',
+                            style: sans(
+                              size: 12.5,
                               weight: FontWeight.w600,
                               color: kAccent,
                             ),
@@ -240,9 +256,9 @@ class _SearchPageState extends State<SearchPage> {
                 ),
               // 标签区
               if (_tags.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 SizedBox(
-                  height: 34,
+                  height: 32,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -253,19 +269,24 @@ class _SearchPageState extends State<SearchPage> {
                       final active = tag == _selectedTag;
                       return GestureDetector(
                         onTap: () => _selectTag(tag),
+                        behavior: HitTestBehavior.opaque,
                         child: Container(
                           alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 13),
                           decoration: BoxDecoration(
-                            color: active ? kInk : kCard.withOpacity(0.5),
-                            border: Border.all(color: active ? kInk : kLine),
-                            borderRadius: BorderRadius.circular(2),
+                            color: active ? kInk : kCard,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: active ? kInk : kLine,
+                              width: 0.8,
+                            ),
                           ),
                           child: Text(
                             tag,
-                            style: serif(
-                              size: 12,
+                            style: sans(
+                              size: 12.5,
                               color: active ? kPaper : kInkSoft,
+                              weight: active ? FontWeight.w500 : FontWeight.w400,
                             ),
                           ),
                         ),
@@ -274,8 +295,7 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                 ),
               ],
-              const SizedBox(height: 8),
-              Container(height: 1, color: kLine.withOpacity(0.7)),
+              const SizedBox(height: 12),
               Expanded(child: _buildBody()),
             ],
           ),
@@ -297,11 +317,11 @@ class _SearchPageState extends State<SearchPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.auto_stories_outlined, size: 30, color: kInkFaint),
+            Icon(Icons.auto_stories_outlined, size: 30, color: kInkFaint),
             const SizedBox(height: 12),
             Text(
               '输入关键词，或点选上方标签开始检索',
-              style: serif(size: 13, color: kInkFaint),
+              style: sans(size: 13, color: kInkFaint),
             ),
           ],
         ),
@@ -309,28 +329,41 @@ class _SearchPageState extends State<SearchPage> {
     }
     if (_results.isEmpty) {
       return Center(
-        child: Text('没有找到相关书籍', style: serif(size: 13, color: kInkFaint)),
+        child: Text('没有找到相关书籍', style: sans(size: 13, color: kInkFaint)),
       );
     }
     return ListView.separated(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       itemCount: _results.length + 1,
-      separatorBuilder: (_, __) => const SizedBox(height: 16),
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
         if (i == _results.length) {
           if (_hasMore) {
             return Center(
-              child: TextButton(
-                onPressed: _loadingMore ? null : () => _search(reset: false),
-                child: Text(
-                  _loadingMore ? '加载中…' : '加载更多',
-                  style: mono(size: 11, color: kInkSoft),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: OutlinedButton(
+                  onPressed: _loadingMore ? null : () => _search(reset: false),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kInk,
+                    disabledForegroundColor: kInkFaint,
+                    side: BorderSide(color: kLine),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 9,
+                    ),
+                  ),
+                  child: Text(
+                    _loadingMore ? '加载中…' : '加载更多',
+                    style: sans(size: 13, weight: FontWeight.w500),
+                  ),
                 ),
               ),
             );
           }
-          return const EndMark(text: '— NO MORE —');
+          return const EndMark(text: '已经到底了');
         }
         final novel = _results[i];
         return GestureDetector(
@@ -340,65 +373,68 @@ class _SearchPageState extends State<SearchPage> {
             ),
           ),
           behavior: HitTestBehavior.opaque,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              BookCover(
-                url: novel.cover,
-                title: novel.title,
-                width: 58,
-                height: 80,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      novel.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: serif(
-                        size: 15,
-                        weight: FontWeight.w600,
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${novel.author} · ${novel.statusText}'
-                      '${novel.wordsText.isNotEmpty ? ' · ${novel.wordsText}' : ''}',
-                      style: serif(size: 11.5, color: kInkSoft),
-                    ),
-                    const SizedBox(height: 6),
-                    if (novel.intro.isNotEmpty)
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: minimalCard(),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BookCover(
+                  url: novel.cover,
+                  title: novel.title,
+                  width: 58,
+                  height: 80,
+                  radius: 6,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        novel.intro,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: serif(
-                          size: 12,
-                          color: kInkFaint,
-                          height: 1.55,
-                        ),
-                      ),
-                    if (novel.tags.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        novel.tags.take(4).join(' / '),
+                        novel.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: mono(
-                          size: 9,
-                          color: kInkFaint,
-                          letterSpacing: 0.8,
+                        style: serif(
+                          size: 15,
+                          weight: FontWeight.w600,
+                          height: 1.3,
                         ),
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${novel.author} · ${novel.statusText}'
+                        '${novel.wordsText.isNotEmpty ? ' · ${novel.wordsText}' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(size: 11.5, color: kInkSoft),
+                      ),
+                      const SizedBox(height: 6),
+                      if (novel.intro.isNotEmpty)
+                        Text(
+                          novel.intro,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(
+                            size: 12,
+                            color: kInkFaint,
+                            height: 1.5,
+                          ),
+                        ),
+                      if (novel.tags.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          novel.tags.take(4).join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(size: 11, color: kInkFaint),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

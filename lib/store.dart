@@ -186,6 +186,10 @@ class AppState extends ChangeNotifier {
       (_prefs.getDouble('brightness') ?? 1.0).clamp(0.3, 1.0).toDouble();
   bool get tapToTurn => _prefs.getBool('tapToTurn') ?? true;
 
+  /// 应用整体主题：跟随系统 / 亮色 / 暗色。
+  AppThemeSetting get themeSetting =>
+      AppThemeSetting.values[(_prefs.getInt('appTheme') ?? 0).clamp(0, 2).toInt()];
+
   List<Novel> get shelf =>
       _shelf.values.toList()..sort((a, b) {
         final ta = _progress[a.id]?.updatedAt.millisecondsSinceEpoch ?? 0;
@@ -961,6 +965,21 @@ class AppState extends ChangeNotifier {
     await _prefs.setBool('tapToTurn', value);
     notifyListeners();
   }
+
+  Future<void> setThemeSetting(AppThemeSetting value) async {
+    await _prefs.setInt('appTheme', value.index);
+    notifyListeners();
+  }
+}
+
+/// 应用主题偏好。
+enum AppThemeSetting {
+  system('跟随系统'),
+  light('浅色'),
+  dark('深色');
+
+  const AppThemeSetting(this.label);
+  final String label;
 }
 
 class ChapterCache {

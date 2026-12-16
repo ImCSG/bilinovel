@@ -412,10 +412,6 @@ class _ReaderPageState extends State<ReaderPage> {
       isScrollControlled: true,
       builder: (sheetContext) {
         final state = AppScope.of(sheetContext);
-        final theme = state.readerTheme;
-        final bg = Color(theme.bg);
-        final fg = Color(theme.fg);
-        final fgSoft = Color(theme.fgSoft);
         return DraggableScrollableSheet(
           initialChildSize: 0.72,
           maxChildSize: 0.92,
@@ -424,7 +420,7 @@ class _ReaderPageState extends State<ReaderPage> {
           builder: (context, scrollController) {
             return Container(
               decoration: BoxDecoration(
-                color: bg,
+                color: kCard,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(20),
                 ),
@@ -436,31 +432,44 @@ class _ReaderPageState extends State<ReaderPage> {
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: fgSoft.withOpacity(0.3),
+                      color: kLine,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 16, 22, 10),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
                     child: Row(
                       children: [
                         Text(
                           '目录',
                           style: serif(
-                            size: 17,
+                            size: 18,
                             weight: FontWeight.w600,
-                            color: fg,
-                            letterSpacing: 1,
+                            color: kInk,
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         Text(
-                          '${_total} 章',
-                          style: mono(size: 9.5, color: fgSoft, letterSpacing: 1.4),
+                          '共 $_total 章',
+                          style: sans(size: 12, color: kInkFaint),
+                        ),
+                        const Spacer(),
+                        GestureDetector(
+                          onTap: () => Navigator.of(sheetContext).pop(),
+                          behavior: HitTestBehavior.opaque,
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 20,
+                              color: kInkSoft,
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
+                  Container(height: 1, color: kLine),
                   Expanded(
                     child: ListView.builder(
                       controller: scrollController,
@@ -475,16 +484,16 @@ class _ReaderPageState extends State<ReaderPage> {
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 22,
-                              vertical: 12,
+                              horizontal: 20,
+                              vertical: 13,
                             ),
                             decoration: BoxDecoration(
                               color: active
-                                  ? fg.withOpacity(0.06)
+                                  ? kAccentSoft
                                   : Colors.transparent,
                               border: Border(
                                 bottom: BorderSide(
-                                  color: fg.withOpacity(0.06),
+                                  color: kLine.withOpacity(0.6),
                                 ),
                               ),
                             ),
@@ -494,10 +503,9 @@ class _ReaderPageState extends State<ReaderPage> {
                                   width: 30,
                                   child: Text(
                                     (i + 1).toString().padLeft(2, '0'),
-                                    style: mono(
-                                      size: 9.5,
-                                      color: active ? fg : fgSoft,
-                                      letterSpacing: 1,
+                                    style: sans(
+                                      size: 11.5,
+                                      color: active ? kAccent : kInkFaint,
                                     ),
                                   ),
                                 ),
@@ -507,8 +515,8 @@ class _ReaderPageState extends State<ReaderPage> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: serif(
-                                      size: 13.5,
-                                      color: fg,
+                                      size: 14,
+                                      color: active ? kAccent : kInk,
                                       weight: active
                                           ? FontWeight.w600
                                           : FontWeight.w400,
@@ -519,10 +527,10 @@ class _ReaderPageState extends State<ReaderPage> {
                                 if (active)
                                   Text(
                                     '当前',
-                                    style: mono(
-                                      size: 9,
-                                      color: fgSoft,
-                                      letterSpacing: 1.2,
+                                    style: sans(
+                                      size: 11.5,
+                                      color: kAccent,
+                                      weight: FontWeight.w500,
                                     ),
                                   ),
                               ],
@@ -565,15 +573,20 @@ class _ReaderPageState extends State<ReaderPage> {
           child: Column(
             children: [
               if (_chromeVisible) ...[
-                // 顶部栏
+                // 顶部栏（跟随全局主题）
                 Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  color: kPaper,
                   child: Row(
                     children: [
                       IconButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(Icons.arrow_back, color: fg, size: 20),
+                        icon: Icon(
+                          Icons.arrow_back_rounded,
+                          color: kInk,
+                          size: 20,
+                        ),
                       ),
                       Expanded(
                         child: Column(
@@ -585,20 +598,18 @@ class _ReaderPageState extends State<ReaderPage> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: serif(
-                                size: 12.5,
-                                color: fg,
-                                weight: FontWeight.w500,
+                                size: 13,
+                                color: kInk,
+                                weight: FontWeight.w600,
                                 family: state.useSans ? kSans : kSerif,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'READ / BV-${widget.novel.id.toString().padLeft(6, '0')}',
-                              style: mono(
-                                size: 8.5,
-                                color: fgSoft,
-                                letterSpacing: 1.4,
-                              ),
+                              _chapter.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(size: 10.5, color: kInkFaint),
                             ),
                           ],
                         ),
@@ -606,17 +617,17 @@ class _ReaderPageState extends State<ReaderPage> {
                       GestureDetector(
                         onTap: _showCatalog,
                         behavior: HitTestBehavior.opaque,
-                        child: Container(
+                        child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
+                            horizontal: 10,
                             vertical: 8,
                           ),
                           child: Text(
                             '目录',
-                            style: serif(
-                              size: 12.5,
+                            style: sans(
+                              size: 13,
                               weight: FontWeight.w500,
-                              color: fg,
+                              color: kInk,
                             ),
                           ),
                         ),
@@ -624,18 +635,15 @@ class _ReaderPageState extends State<ReaderPage> {
                       GestureDetector(
                         onTap: _showSettings,
                         behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
                           child: Text(
                             'AA',
-                            style: serif(
-                              size: 15,
+                            style: sans(
+                              size: 14,
                               weight: FontWeight.w600,
-                              color: fg,
-                              letterSpacing: 1,
+                              color: kInk,
+                              letterSpacing: 0.5,
                             ),
                           ),
                         ),
@@ -643,34 +651,44 @@ class _ReaderPageState extends State<ReaderPage> {
                     ],
                   ),
                 ),
-                Container(height: 1, color: fg.withOpacity(0.10)),
+                Container(height: 1, color: kLine),
               ],
-              Expanded(child: _buildContent(state, fg, fgSoft)),
+              Expanded(
+                child: ColoredBox(
+                  color: bg,
+                  child: _buildContent(state, fg, fgSoft),
+                ),
+              ),
               if (_chromeVisible) ...[
-                Container(height: 1, color: fg.withOpacity(0.10)),
-                // 底部章节切换
-                SizedBox(
-                  height: 46,
+                Container(height: 1, color: kLine),
+                // 底部章节切换（跟随全局主题）
+                Container(
+                  height: 48,
+                  color: kPaper,
                   child: Row(
                     children: [
                       Expanded(
                         child: _NavButton(
                           label: '‹ 上一章',
                           enabled: _index > 0,
-                          color: fg,
+                          color: kInk,
                           onTap: () => _goChapter(-1),
                         ),
                       ),
                       Text(
                         '${(_index + 1).toString().padLeft(2, '0')} / '
                         '${_total.toString().padLeft(2, '0')}',
-                        style: mono(size: 10, color: fgSoft, letterSpacing: 1.4),
+                        style: sans(
+                          size: 11.5,
+                          color: kInkFaint,
+                          letterSpacing: 0.5,
+                        ),
                       ),
                       Expanded(
                         child: _NavButton(
                           label: '下一章 ›',
                           enabled: _index < _total - 1,
-                          color: fg,
+                          color: kInk,
                           alignRight: true,
                           onTap: () => _goChapter(1),
                         ),
@@ -724,7 +742,7 @@ class _ReaderPageState extends State<ReaderPage> {
               Text(
                 _error!,
                 textAlign: TextAlign.center,
-                style: serif(size: 14, color: fgSoft, height: 1.6),
+                style: sans(size: 13.5, color: fgSoft, height: 1.6),
               ),
               const SizedBox(height: 16),
               OutlinedButton(
@@ -734,7 +752,9 @@ class _ReaderPageState extends State<ReaderPage> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: fg,
                   side: BorderSide(color: fgSoft.withOpacity(0.5)),
-                  shape: const StadiumBorder(),
+                  shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(kRadiusSmall),
+                ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
                     vertical: 10,
@@ -742,7 +762,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 ),
                 child: Text(
                   _authRequired ? '登录后继续阅读' : '重试',
-                  style: serif(size: 13, weight: FontWeight.w500),
+                  style: sans(size: 13, weight: FontWeight.w500, color: fg),
                 ),
               ),
             ],
@@ -944,7 +964,7 @@ class _ReaderPageState extends State<ReaderPage> {
       height: state.lineHeight,
       family: state.useSans ? kSans : kSerif,
     );
-    final labelStyle = mono(size: 9, color: fgSoft, letterSpacing: 1.8);
+    final labelStyle = sans(size: 10.5, color: fgSoft, letterSpacing: 0.5);
     final titleStyle = serif(
       size: 21,
       weight: FontWeight.w600,
@@ -953,7 +973,7 @@ class _ReaderPageState extends State<ReaderPage> {
       letterSpacing: 0.4,
       family: state.useSans ? kSans : kSerif,
     );
-    final endStyle = mono(size: 10, color: fgSoft, letterSpacing: 2);
+    final endStyle = sans(size: 11, color: fgSoft, letterSpacing: 1);
     final gap = (12 * state.fontScale).clamp(8.0, 20.0).toDouble();
     final pages = <_ReaderPage>[];
     for (final chapterIndex in _order) {
@@ -989,10 +1009,9 @@ class _ReaderPageState extends State<ReaderPage> {
 
       addLine(
         _PagedLine(
-          text:
-              'CHAPTER ${(chapterIndex + 1).toString().padLeft(2, '0')}',
+          text: '第 ${chapterIndex + 1} 章',
           style: labelStyle,
-          height: 14,
+          height: 15,
           gapAfter: 8,
         ),
       );
@@ -1125,12 +1144,12 @@ class _ReaderPageState extends State<ReaderPage> {
                   chapter.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: serif(size: 10, color: fgSoft),
+                  style: sans(size: 10.5, color: fgSoft),
                 ),
               ),
               Text(
                 '${page.pageInChapter + 1} / ${page.chapterPageCount}',
-                style: mono(size: 9.5, color: fgSoft, letterSpacing: 1.2),
+                style: sans(size: 10.5, color: fgSoft, letterSpacing: 0.5),
               ),
             ],
           ),
@@ -1188,7 +1207,7 @@ class _ReaderPageState extends State<ReaderPage> {
               children: [
                 Icon(Icons.broken_image_outlined, color: fgSoft, size: 22),
                 const SizedBox(height: 6),
-                Text('图片加载失败', style: serif(size: 11, color: fgSoft)),
+                Text('图片加载失败', style: sans(size: 11.5, color: fgSoft)),
               ],
             ),
           ),
@@ -1202,7 +1221,7 @@ class _ReaderPageState extends State<ReaderPage> {
       return Center(
         child: Text(
           '— 全书完 —',
-          style: mono(size: 11, color: fgSoft, letterSpacing: 2),
+          style: sans(size: 12, color: fgSoft, letterSpacing: 1.2),
         ),
       );
     }
@@ -1217,7 +1236,7 @@ class _ReaderPageState extends State<ReaderPage> {
               child: CircularProgressIndicator(strokeWidth: 1.6, color: fgSoft),
             ),
             const SizedBox(width: 10),
-            Text('正在加载下一章…', style: serif(size: 12, color: fgSoft)),
+            Text('正在加载下一章…', style: sans(size: 12, color: fgSoft)),
           ],
         ),
       );
@@ -1232,7 +1251,7 @@ class _ReaderPageState extends State<ReaderPage> {
               Text(
                 _nextError!,
                 textAlign: TextAlign.center,
-                style: serif(size: 12.5, color: fgSoft, height: 1.5),
+                style: sans(size: 12.5, color: fgSoft, height: 1.5),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
@@ -1248,7 +1267,9 @@ class _ReaderPageState extends State<ReaderPage> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: fg,
                   side: BorderSide(color: fgSoft.withOpacity(0.5)),
-                  shape: const StadiumBorder(),
+                  shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(kRadiusSmall),
+                ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 22,
                     vertical: 9,
@@ -1256,7 +1277,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 ),
                 child: Text(
                   _nextAuth ? '登录后继续阅读' : '重试加载下一章',
-                  style: serif(size: 12.5, weight: FontWeight.w500),
+                  style: sans(size: 12.5, weight: FontWeight.w500),
                 ),
               ),
             ],
@@ -1269,7 +1290,7 @@ class _ReaderPageState extends State<ReaderPage> {
         state.readerMode == ReaderMode.horizontal
             ? '继续左滑加载下一章'
             : '继续上滑加载下一章',
-        style: serif(size: 12, color: fgSoft),
+        style: sans(size: 12, color: fgSoft),
       ),
     );
   }
@@ -1298,17 +1319,17 @@ class _ReaderPageState extends State<ReaderPage> {
           Row(
             children: [
               Text(
-                'CHAPTER ${(chapterIndex + 1).toString().padLeft(2, '0')}',
-                style: mono(size: 9, color: fgSoft, letterSpacing: 1.8),
+                '第 ${chapterIndex + 1} 章',
+                style: sans(size: 11, color: fgSoft, letterSpacing: 0.5),
               ),
               const Spacer(),
               Text(
                 content.wordCount > 0 ? '${content.wordCount} 字' : '',
-                style: mono(size: 9, color: fgSoft, letterSpacing: 1),
+                style: sans(size: 11, color: fgSoft),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             content.chapterName.isNotEmpty ? content.chapterName : chapter.title,
             style: serif(
@@ -1320,12 +1341,13 @@ class _ReaderPageState extends State<ReaderPage> {
               family: state.useSans ? kSans : kSerif,
             ),
           ),
-          const SizedBox(height: 16),
-          Container(width: 28, height: 2, color: fg),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
           ...content.blocks.map((block) {
             if (block.isImage) {
-              return _ReaderImage(url: resolveImageUrl(block.image!));
+              return _ReaderImage(
+                url: resolveImageUrl(block.image!),
+                soft: fgSoft,
+              );
             }
             return Padding(
               padding: EdgeInsets.only(
@@ -1338,7 +1360,7 @@ class _ReaderPageState extends State<ReaderPage> {
           Center(
             child: Text(
               paragraphs.isEmpty && content.blocks.isNotEmpty ? '— 插画 —' : '— 本章完 —',
-              style: mono(size: 10, color: fgSoft, letterSpacing: 2),
+              style: sans(size: 11.5, color: fgSoft, letterSpacing: 1.2),
             ),
           ),
           const SizedBox(height: 26),
@@ -1367,7 +1389,7 @@ class _ReaderPageState extends State<ReaderPage> {
               const SizedBox(width: 10),
               Text(
                 '正在加载下一章…',
-                style: serif(size: 11.5, color: fgSoft),
+                style: sans(size: 12, color: fgSoft),
               ),
             ],
           ),
@@ -1382,7 +1404,7 @@ class _ReaderPageState extends State<ReaderPage> {
             Text(
               _nextError!,
               textAlign: TextAlign.center,
-              style: serif(size: 12.5, color: fgSoft, height: 1.5),
+              style: sans(size: 12.5, color: fgSoft, height: 1.5),
             ),
             const SizedBox(height: 12),
             OutlinedButton(
@@ -1398,7 +1420,9 @@ class _ReaderPageState extends State<ReaderPage> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: fg,
                 side: BorderSide(color: fgSoft.withOpacity(0.5)),
-                shape: const StadiumBorder(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(kRadiusSmall),
+                ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
                   vertical: 9,
@@ -1406,7 +1430,7 @@ class _ReaderPageState extends State<ReaderPage> {
               ),
               child: Text(
                 _nextAuth ? '登录后继续阅读' : '重试加载下一章',
-                style: serif(size: 12.5, weight: FontWeight.w500),
+                style: sans(size: 12.5, weight: FontWeight.w500),
               ),
             ),
           ],
@@ -1419,7 +1443,7 @@ class _ReaderPageState extends State<ReaderPage> {
         child: Center(
           child: Text(
             '— 全书完 —',
-            style: mono(size: 10, color: fgSoft, letterSpacing: 2),
+            style: sans(size: 12, color: fgSoft, letterSpacing: 1.2),
           ),
         ),
       );
@@ -1429,7 +1453,7 @@ class _ReaderPageState extends State<ReaderPage> {
       child: Center(
         child: Text(
           '继续下滑加载下一章',
-          style: serif(size: 11, color: fgSoft.withOpacity(0.8)),
+          style: sans(size: 12, color: fgSoft.withOpacity(0.8)),
         ),
       ),
     );
@@ -1460,8 +1484,8 @@ class _NavButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18),
         child: Text(
           label,
-          style: serif(
-            size: 12.5,
+          style: sans(
+            size: 13,
             color: enabled ? color : color.withOpacity(0.28),
             weight: FontWeight.w500,
           ),
@@ -1473,15 +1497,16 @@ class _NavButton extends StatelessWidget {
 
 class _ReaderImage extends StatelessWidget {
   final String url;
+  final Color soft;
 
-  const _ReaderImage({required this.url});
+  const _ReaderImage({required this.url, required this.soft});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(4),
         child: Image.network(
           url,
           headers: BilinovelApi.imageHeaders,
@@ -1491,14 +1516,14 @@ class _ReaderImage extends StatelessWidget {
             if (progress == null) return child;
             return Container(
               height: 180,
-              color: kPaperDeep.withOpacity(0.25),
+              color: soft.withOpacity(0.10),
               alignment: Alignment.center,
               child: SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 1.6,
-                  color: kInkFaint,
+                  color: soft,
                   value: progress.expectedTotalBytes != null
                       ? progress.cumulativeBytesLoaded /
                           progress.expectedTotalBytes!
@@ -1510,15 +1535,15 @@ class _ReaderImage extends StatelessWidget {
           errorBuilder: (context, error, stack) => Container(
             height: 120,
             alignment: Alignment.center,
-            color: kPaperDeep.withOpacity(0.25),
+            color: soft.withOpacity(0.10),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.broken_image_outlined, color: kInkFaint, size: 22),
+                Icon(Icons.broken_image_outlined, color: soft, size: 22),
                 const SizedBox(height: 6),
                 Text(
                   '图片加载失败',
-                  style: serif(size: 11, color: kInkFaint),
+                  style: sans(size: 12, color: soft),
                 ),
               ],
             ),
@@ -1537,7 +1562,7 @@ class _ReaderSettingsSheet extends StatelessWidget {
     final state = AppScope.of(context);
     final theme = state.readerTheme;
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: kCard,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -1564,21 +1589,28 @@ class _ReaderSettingsSheet extends StatelessWidget {
               children: [
                 Text(
                   '阅读设置',
-                  style: serif(size: 17, weight: FontWeight.w600, letterSpacing: 1),
+                  style: serif(size: 18, weight: FontWeight.w600),
                 ),
                 const Spacer(),
-                Text(
-                  'READING OPTIONS',
-                  style: mono(size: 8.5, color: kInkFaint, letterSpacing: 1.6),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(Icons.close_rounded, size: 20, color: kInkSoft),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             Text(
               '阅读模式',
-              style: mono(size: 9.5, color: kInkFaint, letterSpacing: 1.6),
+              style: sans(
+                size: 12,
+                color: kInkFaint,
+                weight: FontWeight.w500,
+                letterSpacing: 0.5,
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Row(
               children: ReaderMode.values.map((m) {
                 final active = m == state.readerMode;
@@ -1590,7 +1622,6 @@ class _ReaderSettingsSheet extends StatelessWidget {
                     child: _ToggleButton(
                       label: m.label,
                       active: active,
-                      serifStyle: true,
                       onTap: () => state.setReaderMode(m),
                     ),
                   ),
@@ -1606,17 +1637,13 @@ class _ReaderSettingsSheet extends StatelessWidget {
                           ? '左右滑动翻页；点屏幕左右两侧翻页，点中间隐藏/显示菜单'
                           : '上下滑动翻页；点屏幕上下两侧翻页，点中间隐藏/显示菜单'
                       : '点击翻页已关闭；左右/上下滑动仍可翻页，点击屏幕显示/隐藏菜单',
-              style: serif(size: 10.5, color: kInkFaint, height: 1.5),
+              style: sans(size: 11.5, color: kInkFaint, height: 1.5),
             ),
             if (state.readerMode != ReaderMode.scroll) ...[
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-                decoration: BoxDecoration(
-                  color: kPaper,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: kLine),
-                ),
+                decoration: minimalCard(color: kPaper, radius: kRadiusSmall),
                 child: Row(
                   children: [
                     Expanded(
@@ -1625,12 +1652,12 @@ class _ReaderSettingsSheet extends StatelessWidget {
                         children: [
                           Text(
                             '点击翻页',
-                            style: serif(size: 13.5, color: kInk),
+                            style: sans(size: 13.5, color: kInk),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '关闭后点按屏幕只会显示或隐藏菜单',
-                            style: serif(size: 10.5, color: kInkFaint),
+                            style: sans(size: 11, color: kInkFaint),
                           ),
                         ],
                       ),
@@ -1640,9 +1667,9 @@ class _ReaderSettingsSheet extends StatelessWidget {
                       child: Switch(
                         value: state.tapToTurn,
                         onChanged: (v) => state.setTapToTurn(v),
-                        activeColor: kPaper,
-                        activeTrackColor: kInk,
-                        inactiveThumbColor: kPaper,
+                        activeColor: kOnAccent,
+                        activeTrackColor: kAccent,
+                        inactiveThumbColor: kInkSoft,
                         inactiveTrackColor: kLine,
                       ),
                     ),
@@ -1667,16 +1694,16 @@ class _ReaderSettingsSheet extends StatelessWidget {
             const SizedBox(height: 14),
             Row(
               children: [
-                Text('亮度', style: serif(size: 13.5, color: kInk)),
+                Text('亮度', style: sans(size: 13.5, color: kInk)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
                       trackHeight: 2,
-                      activeTrackColor: kInk,
+                      activeTrackColor: kAccent,
                       inactiveTrackColor: kLine,
-                      thumbColor: kInk,
-                      overlayColor: kInk.withOpacity(0.08),
+                      thumbColor: kAccent,
+                      overlayColor: kAccent.withOpacity(0.08),
                       thumbShape: const RoundSliderThumbShape(
                         enabledThumbRadius: 6,
                       ),
@@ -1695,7 +1722,7 @@ class _ReaderSettingsSheet extends StatelessWidget {
                   child: Text(
                     '${(state.brightness * 100).round()}%',
                     textAlign: TextAlign.right,
-                    style: mono(size: 11, color: kInkSoft, letterSpacing: 0.4),
+                    style: sans(size: 12, color: kInkSoft),
                   ),
                 ),
               ],
@@ -1703,9 +1730,14 @@ class _ReaderSettingsSheet extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               '背景',
-              style: mono(size: 9.5, color: kInkFaint, letterSpacing: 1.6),
+              style: sans(
+                size: 12,
+                color: kInkFaint,
+                weight: FontWeight.w500,
+                letterSpacing: 0.5,
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Row(
               children: ReaderTheme.values.map((t) {
                 final active = t == theme;
@@ -1714,16 +1746,18 @@ class _ReaderSettingsSheet extends StatelessWidget {
                     onTap: () => state.setReaderTheme(t),
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 8),
+                      padding: EdgeInsets.only(
+                        right: t == ReaderTheme.values.last ? 0 : 8,
+                      ),
                       child: Container(
                         height: 52,
                         decoration: BoxDecoration(
                           color: Color(t.bg),
                           border: Border.all(
-                            color: active ? kInk : kLine,
+                            color: active ? kAccent : kLine,
                             width: active ? 1.6 : 1,
                           ),
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(kRadiusSmall),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -1739,8 +1773,8 @@ class _ReaderSettingsSheet extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               t.label,
-                              style: serif(
-                                size: 10,
+                              style: sans(
+                                size: 10.5,
                                 color: Color(t.fgSoft),
                               ),
                             ),
@@ -1759,7 +1793,6 @@ class _ReaderSettingsSheet extends StatelessWidget {
                   child: _ToggleButton(
                     label: '衬线体',
                     active: !state.useSans,
-                    serifStyle: true,
                     onTap: () => state.setUseSans(false),
                   ),
                 ),
@@ -1768,7 +1801,6 @@ class _ReaderSettingsSheet extends StatelessWidget {
                   child: _ToggleButton(
                     label: '无衬线体',
                     active: state.useSans,
-                    serifStyle: false,
                     onTap: () => state.setUseSans(true),
                   ),
                 ),
@@ -1799,7 +1831,7 @@ class _SettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(label, style: serif(size: 13.5, color: kInk)),
+        Text(label, style: sans(size: 13.5, color: kInk)),
         const Spacer(),
         _RoundButton(icon: Icons.remove, onTap: onMinus),
         SizedBox(
@@ -1807,7 +1839,7 @@ class _SettingRow extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.center,
-            style: mono(size: 12, color: kInkSoft, letterSpacing: 0.6),
+            style: sans(size: 12.5, color: kInkSoft),
           ),
         ),
         _RoundButton(icon: Icons.add, onTap: onPlus),
@@ -1844,13 +1876,11 @@ class _RoundButton extends StatelessWidget {
 class _ToggleButton extends StatelessWidget {
   final String label;
   final bool active;
-  final bool serifStyle;
   final VoidCallback onTap;
 
   const _ToggleButton({
     required this.label,
     required this.active,
-    required this.serifStyle,
     required this.onTap,
   });
 
@@ -1863,17 +1893,16 @@ class _ToggleButton extends StatelessWidget {
         height: 42,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? kInk : kPaper,
-          border: Border.all(color: active ? kInk : kLine),
-          borderRadius: BorderRadius.circular(4),
+          color: active ? kAccent : kCard,
+          border: Border.all(color: active ? kAccent : kLine),
+          borderRadius: BorderRadius.circular(kRadiusSmall),
         ),
         child: Text(
           label,
-          style: serif(
+          style: sans(
             size: 13,
             weight: active ? FontWeight.w600 : FontWeight.w400,
-            color: active ? kPaper : kInkSoft,
-            family: serifStyle ? kSerif : kSans,
+            color: active ? kOnAccent : kInkSoft,
           ),
         ),
       ),

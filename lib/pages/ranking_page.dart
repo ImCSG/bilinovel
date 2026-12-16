@@ -112,13 +112,32 @@ class _RankingPageState extends State<RankingPage> {
       bottom: false,
       child: PaperBackdrop(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const PageHeader(
-              eyebrow: 'RANKING / BILINOVEL',
-              title: '排行榜',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    '排行榜',
+                    style: serif(
+                      size: 24,
+                      weight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '共 ${_list.length} 本',
+                    style: sans(size: 12, color: kInkFaint),
+                  ),
+                ],
+              ),
             ),
             SizedBox(
-              height: 36,
+              height: 32,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -133,14 +152,17 @@ class _RankingPageState extends State<RankingPage> {
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
-                        color: active ? kInk : kCard.withOpacity(0.55),
-                        border: Border.all(color: active ? kInk : kLine),
-                        borderRadius: BorderRadius.circular(2),
+                        color: active ? kInk : kCard,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: active ? kInk : kLine,
+                          width: 0.8,
+                        ),
                       ),
                       child: Text(
                         _tabs[i].label,
-                        style: serif(
-                          size: 12.5,
+                        style: sans(
+                          size: 13,
                           color: active ? kPaper : kInkSoft,
                           weight: active ? FontWeight.w600 : FontWeight.w400,
                         ),
@@ -150,53 +172,58 @@ class _RankingPageState extends State<RankingPage> {
                 },
               ),
             ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  if (tab.hasPeriod)
-                    ..._periods.map((p) {
-                      final active = p[0] == _period;
-                      return GestureDetector(
-                        onTap: () => _selectPeriod(p[0]),
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 18),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
+            if (tab.hasPeriod) ...[
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: kSurfaceHigh,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: _periods.map((p) {
+                          final active = p[0] == _period;
+                          return GestureDetector(
+                            onTap: () => _selectPeriod(p[0]),
+                            behavior: HitTestBehavior.opaque,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: active ? kCard : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: active ? kLine : Colors.transparent,
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Text(
                                 p[1],
-                                style: serif(
-                                  size: 12.5,
-                                  color: active ? kInk : kInkFaint,
+                                style: sans(
+                                  size: 12,
+                                  color: active ? kInk : kInkSoft,
                                   weight: active
                                       ? FontWeight.w600
                                       : FontWeight.w400,
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Container(
-                                width: 16,
-                                height: 1.5,
-                                color: active ? kInk : Colors.transparent,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                  const Spacer(),
-                  Text(
-                    'TOP ${_list.length}',
-                    style: mono(size: 8.5, color: kInkFaint, letterSpacing: 1.4),
-                  ),
-                ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Container(height: 1, color: kLine.withOpacity(0.7)),
+            ],
+            const SizedBox(height: 10),
             Expanded(child: _buildBody()),
           ],
         ),
@@ -209,7 +236,7 @@ class _RankingPageState extends State<RankingPage> {
     if (_error != null) return ErrorView(message: _error!, onRetry: _load);
     if (_list.isEmpty) {
       return Center(
-        child: Text('暂无榜单数据', style: serif(size: 13, color: kInkFaint)),
+        child: Text('暂无榜单数据', style: sans(size: 13, color: kInkFaint)),
       );
     }
     return RefreshIndicator(
@@ -218,77 +245,88 @@ class _RankingPageState extends State<RankingPage> {
       backgroundColor: kCard,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
         itemCount: _list.length,
         itemBuilder: (context, i) {
           final novel = _list[i];
-          return InkWell(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => DetailPage(articleId: novel.id, preview: novel),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 38,
-                    child: Text(
-                      (i + 1).toString().padLeft(2, '0'),
-                      style: mono(
-                        size: 18,
-                        color: i < 3 ? kInk : kInkFaint,
-                        weight: i < 3 ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                    ),
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        DetailPage(articleId: novel.id, preview: novel),
                   ),
-                  BookCover(
-                    url: novel.cover,
-                    title: novel.title,
-                    width: 48,
-                    height: 66,
+                ),
+                borderRadius: BorderRadius.circular(kRadius),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          novel.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  decoration: minimalCard(),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 28,
+                        child: Text(
+                          '${i + 1}',
                           style: serif(
-                            size: 14.5,
-                            weight: FontWeight.w600,
-                            height: 1.3,
+                            size: 18,
+                            color: i < 3 ? kAccent : kInkFaint,
+                            weight: i < 3 ? FontWeight.w700 : FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${novel.author} · ${novel.statusText}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: serif(size: 11.5, color: kInkSoft),
+                      ),
+                      BookCover(
+                        url: novel.cover,
+                        title: novel.title,
+                        width: 46,
+                        height: 64,
+                        radius: 6,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              novel.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: serif(
+                                size: 14.5,
+                                weight: FontWeight.w600,
+                                height: 1.3,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${novel.author} · ${novel.statusText}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(size: 11.5, color: kInkSoft),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              [
+                                if (novel.wordsText.isNotEmpty) novel.wordsText,
+                                if (novel.lastUpdate.isNotEmpty)
+                                  novel.lastUpdate,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(size: 11, color: kInkFaint),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if (novel.wordsText.isNotEmpty) novel.wordsText,
-                            if (novel.lastUpdate.isNotEmpty) novel.lastUpdate,
-                          ].join(' · '),
-                          style: mono(
-                            size: 8.5,
-                            color: kInkFaint,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  Icon(Icons.chevron_right, size: 18, color: kInkFaint),
-                ],
+                ),
               ),
             ),
           );
