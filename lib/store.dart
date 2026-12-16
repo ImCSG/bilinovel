@@ -970,6 +970,9 @@ class AppState extends ChangeNotifier {
     await _prefs.setInt('appTheme', value.index);
     notifyListeners();
   }
+
+  /// 系统亮暗变化时通知所有订阅页面刷新主题。
+  void refreshTheme() => notifyListeners();
 }
 
 /// 应用主题偏好。

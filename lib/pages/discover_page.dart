@@ -111,6 +111,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppScope.of(context);
     final carouselBooks = _weekHot.isNotEmpty ? _weekHot : _click;
     return SafeArea(
       bottom: false,
@@ -145,11 +146,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
                           style: sans(size: 11.5, color: kInkFaint),
                         ),
                       ],
-                    ),
-                    const Spacer(),
-                    _CircleIconButton(
-                      icon: Icons.search,
-                      onTap: _openSearch,
                     ),
                   ],
                 ),
@@ -246,31 +242,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _CircleIconButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _CircleIconButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: kLine, width: 0.8),
-          color: kCard,
-        ),
-        child: Icon(icon, size: 18, color: kInk),
       ),
     );
   }

@@ -182,29 +182,6 @@ class _ProfilePageState extends State<ProfilePage> {
                 onAvatarTap: _changeAvatar,
               ),
             ),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _StatCard(
-                      value: '${state.shelf.length}',
-                      label: '书架藏书',
-                      unit: '本',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _StatCard(
-                      value: '${state.progressCount}',
-                      label: '阅读记录',
-                      unit: '本',
-                    ),
-                  ),
-                ],
-              ),
-            ),
             if (state.loggedIn) ...[
               const SizedBox(height: 24),
               const _SectionLabel(title: '账号'),
@@ -288,13 +265,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _AboutRow(label: '应用', value: '哔哩轻小说阅读器'),
-                    _AboutRow(label: '版本', value: '1.4.0'),
+                    _AboutRow(label: '版本', value: '1.4.1'),
                     _AboutRow(label: '数据来源', value: 'api.readpai.com'),
                     _AboutRow(label: '界面参考', value: 'Wenku8_Flutter'),
                     const SizedBox(height: 10),
                     Text(
                       '本应用为第三方阅读工具，仅调用哔哩轻小说（bilinovel.net）官方接口展示内容；'
-                      '小说与插图的版权归原作者及站点所有。书架与阅读记录保存在本机，'
+                      '小说与插图的版权归原作者及站点所有。书架保存在本机，'
                       '登录后同时同步到文库云书架。',
                       style: sans(size: 11.5, color: kInkFaint, height: 1.7),
                     ),
@@ -636,54 +613,6 @@ class _EmailChip extends StatelessWidget {
           color: verified ? kAccent : kInkSoft,
           weight: FontWeight.w500,
         ),
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  final String value;
-  final String label;
-  final String unit;
-
-  const _StatCard({
-    required this.value,
-    required this.label,
-    required this.unit,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      decoration: minimalCard(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                value,
-                style: sans(
-                  size: 24,
-                  weight: FontWeight.w600,
-                  height: 1.0,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                unit,
-                style: sans(size: 11, color: kInkFaint),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: sans(size: 11, color: kInkFaint),
-          ),
-        ],
       ),
     );
   }

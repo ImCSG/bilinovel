@@ -107,6 +107,7 @@ class _RankingPageState extends State<RankingPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppScope.of(context);
     final tab = _tabs[_tabIndex];
     return SafeArea(
       bottom: false,

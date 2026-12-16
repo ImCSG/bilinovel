@@ -350,7 +350,7 @@ class _ArchiveFileCarouselState extends State<ArchiveFileCarousel>
                             haptic: null,
                             onTap: () => _open(_pose.focus.round()),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
                               child: Row(
                                 children: [
                                   Expanded(

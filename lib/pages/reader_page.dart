@@ -552,7 +552,8 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final theme = state.readerTheme;
+    // 应用处于暗色模式时，阅读器同步使用夜间配色并立即跟随切换。
+    final theme = appIsDark ? ReaderTheme.night : state.readerTheme;
     final bg = Color(theme.bg);
     final fg = Color(theme.fg);
     final fgSoft = Color(theme.fgSoft);
@@ -908,7 +909,7 @@ class _ReaderPageState extends State<ReaderPage> {
   ) {
     final key = Object.hash(
       state.readerMode.index,
-      state.readerTheme.index,
+      appIsDark ? ReaderTheme.night.index : state.readerTheme.index,
       state.useSans,
       state.fontScale,
       state.lineHeight,
@@ -1560,7 +1561,7 @@ class _ReaderSettingsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final theme = state.readerTheme;
+    final theme = appIsDark ? ReaderTheme.night : state.readerTheme;
     return Container(
       decoration: BoxDecoration(
         color: kCard,
@@ -1786,6 +1787,13 @@ class _ReaderSettingsSheet extends StatelessWidget {
                 );
               }).toList(),
             ),
+            if (appIsDark) ...[
+              const SizedBox(height: 8),
+              Text(
+                '深色模式下阅读背景自动使用夜间配色；切回浅色模式后恢复手动选择。',
+                style: sans(size: 11, color: kInkFaint, height: 1.5),
+              ),
+            ],
             const SizedBox(height: 20),
             Row(
               children: [

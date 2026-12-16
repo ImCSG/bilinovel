@@ -45,6 +45,7 @@ class _BilinovelAppState extends State<BilinovelApp>
       _platformBrightness =
           WidgetsBinding.instance.platformDispatcher.platformBrightness;
     });
+    AppScope.of(context, listen: false).refreshTheme();
   }
 
   @override
@@ -102,6 +103,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    AppScope.of(context);
     return Scaffold(
       backgroundColor: kPaper,
       body: IndexedStack(
