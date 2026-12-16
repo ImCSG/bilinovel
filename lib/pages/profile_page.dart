@@ -265,7 +265,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _AboutRow(label: '应用', value: '哔哩轻小说阅读器'),
-                    _AboutRow(label: '版本', value: '1.4.1'),
+                    _AboutRow(label: '版本', value: '1.4.2'),
                     _AboutRow(label: '数据来源', value: 'api.readpai.com'),
                     _AboutRow(label: '界面参考', value: 'Wenku8_Flutter'),
                     const SizedBox(height: 10),

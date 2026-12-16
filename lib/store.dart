@@ -33,6 +33,33 @@ extension ReaderThemeX on ReaderTheme {
         ReaderTheme.night => 0xFF7E858C,
         _ => 0xFF6F6A5E,
       };
+
+  /// 暗色模式下每种阅读背景对应的深色配色。
+  int bgFor(bool dark) {
+    if (!dark) return bg;
+    return switch (this) {
+      ReaderTheme.paper => 0xFF121110,
+      ReaderTheme.sepia => 0xFF1B1610,
+      ReaderTheme.green => 0xFF101712,
+      ReaderTheme.night => 0xFF0B0C0D,
+    };
+  }
+
+  int fgFor(bool dark) {
+    if (!dark) return fg;
+    return switch (this) {
+      ReaderTheme.night => 0xFFB9BDC2,
+      _ => 0xFFE3DFD5,
+    };
+  }
+
+  int fgSoftFor(bool dark) {
+    if (!dark) return fgSoft;
+    return switch (this) {
+      ReaderTheme.night => 0xFF7E858C,
+      _ => 0xFF8F897D,
+    };
+  }
 }
 
 enum ReaderMode { scroll, horizontal, vertical }
