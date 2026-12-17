@@ -25,8 +25,8 @@ class ApiException implements Exception {
 /// 所有请求都直接发往 api.readpai.com，不经过任何第三方服务器。
 class BilinovelApi {
   static const String baseUrl = 'https://api.readpai.com/phone/api/';
-  static const String _appVersionCode = '79';
-  static const String _appVersionName = '1.9.6';
+  static const String _appVersionCode = '80';
+  static const String _appVersionName = '1.9.7';
   static const String _packageName = 'com.linovelib.bilinovel';
 
   static const Map<String, String> imageHeaders = {
