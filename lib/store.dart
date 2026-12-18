@@ -228,6 +228,7 @@ class AppState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final state = AppState._(prefs);
     await state.api.loadVersionCache();
+    unawaited(state.api.checkVersionOnStartup());
     state.api.token = prefs.getString('token');
     final shelfRaw = prefs.getString('shelf');
     if (shelfRaw != null && shelfRaw.isNotEmpty) {

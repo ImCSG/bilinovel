@@ -155,6 +155,20 @@ class BilinovelApi {
         msg.contains('过期');
   }
 
+  /// 启动时主动查询服务端最新版本名；不同则提前完成版本协商，避免首屏报错。
+  Future<void> checkVersionOnStartup() async {
+    try {
+      final latestName = await _fetchLatestVersionName();
+      if (latestName != null &&
+          latestName.isNotEmpty &&
+          latestName != _appVersionName) {
+        await _autoUpgradeVersion();
+      }
+    } catch (_) {
+      // 静默失败，后续请求若遇到版本错误仍会自动协商
+    }
+  }
+
   /// 版本被服务端判定过旧/无效时重新协商一次，成功返回 true。
   Future<bool> _autoUpgradeVersion() {
     final pending = _upgradeFuture;
