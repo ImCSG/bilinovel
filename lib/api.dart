@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
-import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_proof.dart';
@@ -589,9 +588,13 @@ class BilinovelApi {
   Future<Map<String, dynamic>> _uploadAvatarOnce(Uint8List bytes) async {
     const appPath = '/client/bilinovel/user/avatar/upload';
     final uri = Uri.parse('${baseUrl}client/bilinovel/user/avatar/upload');
-    final req = http.MultipartRequest('POST', uri);
+    final rnd = Random.secure();
+    final boundary = List.generate(
+      24,
+      (_) => '0123456789abcdef'[rnd.nextInt(16)],
+    ).join();
     final multipartContentType =
-        'multipart/form-data; boundary=${req.boundary}';
+        'multipart/form-data; boundary=$boundary';
     const disposition = 'form-data; name="avatar"; filename="avatar.jpg"';
     final bodyDigest = DeviceProof.bodyDigestForMultipart([
       MultipartPartDigest(
@@ -607,24 +610,28 @@ class BilinovelApi {
       contentType: multipartContentType,
       bodyDigest: bodyDigest,
     );
-    headers.remove('Content-Type');
     headers['Content-Type'] = multipartContentType;
     headers.addAll(_uploadSignatureHeaders(
       'POST',
       appPath,
       token: token!,
     ));
-    req.headers.addAll(headers);
-    req.files.add(http.MultipartFile.fromBytes(
-      'avatar',
-      bytes,
-      filename: 'avatar.jpg',
-      contentType: MediaType('image', 'jpeg'),
-    ));
+    // 手动拼 multipart，保证签名用的 Content-Type（含 boundary）与实际发送完全一致。
+    final body = BytesBuilder(copy: false)
+      ..add(utf8.encode('--$boundary\r\n'))
+      ..add(utf8.encode(
+        'Content-Disposition: $disposition\r\n'
+        'Content-Type: image/jpeg\r\n\r\n',
+      ))
+      ..add(bytes)
+      ..add(utf8.encode('\r\n--$boundary--\r\n'));
+    final request = http.Request('POST', uri)
+      ..headers.addAll(headers)
+      ..bodyBytes = body.toBytes();
     http.Response resp;
     try {
       resp = await http.Response.fromStream(
-        await req.send().timeout(const Duration(seconds: 60)),
+        await request.send().timeout(const Duration(seconds: 60)),
       );
     } on TimeoutException {
       throw ApiException(-1, '上传超时，请检查网络后重试');
