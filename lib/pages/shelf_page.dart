@@ -220,7 +220,8 @@ class _CloudSyncBar extends StatelessWidget {
     final timeText = _formatSyncTime(state.lastSyncAt);
     String text;
     if (syncing) {
-      text = '正在同步云书架…';
+      final stage = state.syncStage;
+      text = stage.isEmpty ? '正在同步云书架…' : '正在同步：$stage';
     } else if (isError) {
       text = state.syncError ?? '同步失败，点击重试';
     } else if (status == SyncStatus.ok) {

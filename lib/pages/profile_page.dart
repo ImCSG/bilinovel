@@ -265,7 +265,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _AboutRow(label: '应用', value: '哔哩轻小说阅读器'),
-                    _AboutRow(label: '版本', value: '1.5.1'),
+                    _AboutRow(label: '版本', value: '1.5.2'),
                     _AboutRow(label: '数据来源', value: 'api.readpai.com'),
                     _AboutRow(label: '界面参考', value: 'Wenku8_Flutter'),
                     const SizedBox(height: 10),
@@ -664,7 +664,8 @@ class _CloudSyncCard extends StatelessWidget {
     final timeText = _formatSyncTime(state.lastSyncAt);
     String statusText;
     if (syncing) {
-      statusText = '正在同步云书架…';
+      final stage = state.syncStage;
+      statusText = stage.isEmpty ? '正在同步云书架…' : '正在同步：$stage';
     } else if (isError) {
       statusText = state.syncError ?? '同步失败，请稍后重试';
     } else if (status == SyncStatus.ok) {

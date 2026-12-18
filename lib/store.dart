@@ -146,8 +146,12 @@ class AppState extends ChangeNotifier {
   Future<void>? _activeSync;
   bool _syncQueued = false;
   int _sessionEpoch = 0;
+  String _syncStage = '';
 
   SyncStatus get syncStatus => _syncStatus;
+
+  /// 同步进行中的阶段说明（如「拉取云书架」「上传 3/12」），用于界面展示。
+  String get syncStage => _syncStage;
   DateTime? get lastSyncAt => _lastSyncAt;
   String? get syncError => _syncError;
   int? caseIdFor(int articleId) => _caseIds[articleId];
@@ -332,6 +336,7 @@ class AppState extends ChangeNotifier {
       await _prefs.remove('lastSyncAt');
     }
     _syncQueued = false;
+    _syncStage = '';
     _syncStatus = SyncStatus.idle;
     _syncError = null;
     try {
@@ -346,6 +351,7 @@ class AppState extends ChangeNotifier {
     if (loggedIn) return;
     userInfo = null;
     _sessionEpoch++;
+    _syncStage = '';
     _syncStatus = SyncStatus.idle;
     _syncError = '登录已失效，请重新登录';
     try {
@@ -385,6 +391,9 @@ class AppState extends ChangeNotifier {
     _pendingProgress.clear();
     _pendingAdds.clear();
     _syncQueued = false;
+    _syncStage = '';
+    _syncStatus = SyncStatus.idle;
+    _syncError = null;
     _clearCloudAccountState();
     await _persistCloudMaps();
     await _persistPendingDeletes();
@@ -422,20 +431,53 @@ class AppState extends ChangeNotifier {
     if (!loggedIn) {
       _syncStatus = SyncStatus.idle;
       _syncError = null;
+      _syncStage = '';
       notifyListeners();
       return;
     }
-    if (_activeSync != null) {
-      _syncQueued = true;
-      await _activeSync;
-      return;
+    // 同一时间只允许一个同步循环。若已有同步在跑，排队等待它结束后再决定
+    // 是否需要补跑一轮；绝不在已有 future 上无限等待。
+    var restarts = 0;
+    while (loggedIn) {
+      final active = _activeSync;
+      if (active != null) {
+        _syncQueued = true;
+        await active;
+        if (_syncQueued && loggedIn && restarts < 4) {
+          restarts++;
+          continue;
+        }
+        break;
+      }
+      _syncQueued = false;
+      late final Future<void> future;
+      future = _runSyncLoop().whenComplete(() {
+        if (identical(_activeSync, future)) _activeSync = null;
+        if (_syncStatus == SyncStatus.syncing) {
+          _syncStatus = SyncStatus.error;
+          _syncError ??= '同步中断，请稍后重试';
+        }
+        _syncStage = '';
+        notifyListeners();
+      });
+      _activeSync = future;
+      try {
+        await future;
+      } catch (_) {
+        // _syncOnce 内部已兜底，这里仅防止未捕获异常逃逸
+        _syncStatus = SyncStatus.error;
+        _syncError ??= '同步失败，请稍后重试';
+        _syncStage = '';
+        notifyListeners();
+      }
+      if (!_syncQueued || !loggedIn || restarts >= 4) break;
+      restarts++;
     }
-    final future = _runSyncLoop();
-    _activeSync = future;
-    try {
-      await future;
-    } finally {
-      if (identical(_activeSync, future)) _activeSync = null;
+    if (_syncStatus == SyncStatus.syncing && _activeSync == null) {
+      _syncStatus = SyncStatus.error;
+      _syncError ??= '同步中断，请稍后重试';
+      _syncStage = '';
+      notifyListeners();
     }
   }
 
@@ -470,6 +512,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     var hadError = false;
     String? firstError;
+    _syncStage = '拉取云书架';
     try {
       // 1. 拉取远端书架
       final remote = await api.getBookshelf();
@@ -559,10 +602,9 @@ class AppState extends ChangeNotifier {
       }
       if (shelfChanged || progressChanged) notifyListeners();
 
-      // 4. 上传本地新增条目和较新进度
-      bool needCaseIdRefresh = false;
+      // 4. 上传本地新增条目和较新进度（并发上传，避免书多时卡很久）
+      final uploads = <({Novel novel, BookshelfItem? remote})>[];
       for (final novel in _shelf.values.toList()) {
-        if (!_isSameSession(epoch)) return;
         if (_pendingDeletes.contains(novel.id)) continue;
         final remoteItem = remoteById[novel.id];
         final localProgress = _progress[novel.id];
@@ -571,32 +613,74 @@ class AppState extends ChangeNotifier {
         final shouldUpload = remoteItem == null ||
             (localProgress != null && localMs > uploaded);
         if (!shouldUpload) continue;
-        try {
-          final returnedCaseId = await _pushBook(novel, epoch: epoch);
-          if (!_isSameSession(epoch)) return;
-          if (remoteItem == null &&
-              returnedCaseId <= 0 &&
-              (_caseIds[novel.id] ?? 0) <= 0) {
-            needCaseIdRefresh = true;
+        uploads.add((novel: novel, remote: remoteItem));
+      }
+      var needCaseIdRefresh = false;
+      if (uploads.isNotEmpty) {
+        _syncStage = '上传 0/${uploads.length}';
+        notifyListeners();
+        var next = 0;
+        var done = 0;
+        var authFailed = false;
+        Future<void> worker() async {
+          while (true) {
+            if (!_isSameSession(epoch) || authFailed) return;
+            if (next >= uploads.length) return;
+            final item = uploads[next++];
+            try {
+              final returnedCaseId = await _pushBook(
+                item.novel,
+                epoch: epoch,
+                remoteCaseId: item.remote?.caseId ?? 0,
+              );
+              if (!_isSameSession(epoch)) return;
+              if (item.remote == null &&
+                  returnedCaseId <= 0 &&
+                  (_caseIds[item.novel.id] ?? 0) <= 0) {
+                needCaseIdRefresh = true;
+              }
+            } on ApiException catch (e) {
+              if (e.isAuthError) {
+                authFailed = true;
+                return;
+              }
+              if (_isSameSession(epoch)) {
+                hadError = true;
+                firstError ??= _syncErrorText(e);
+              }
+            } catch (e) {
+              if (_isSameSession(epoch)) {
+                hadError = true;
+                firstError ??= _syncErrorText(e);
+              }
+            }
+            done++;
+            if (_isSameSession(epoch)) {
+              _syncStage = '上传 $done/${uploads.length}';
+              notifyListeners();
+            }
           }
-        } on ApiException catch (e) {
-          if (!_isSameSession(epoch)) return;
-          if (e.isAuthError) {
-            _syncStatus = SyncStatus.error;
-            _syncError = '登录已失效，请重新登录';
-            notifyListeners();
-            return;
-          }
-          hadError = true;
-          firstError ??= _syncErrorText(e);
-        } catch (e) {
-          if (!_isSameSession(epoch)) return;
-          hadError = true;
-          firstError ??= _syncErrorText(e);
+        }
+
+        const concurrency = 4;
+        final workers = <Future<void>>[];
+        final n = uploads.length < concurrency ? uploads.length : concurrency;
+        for (var i = 0; i < n; i++) {
+          workers.add(worker());
+        }
+        await Future.wait(workers);
+        if (!_isSameSession(epoch)) return;
+        if (authFailed) {
+          _syncStatus = SyncStatus.error;
+          _syncError = '登录已失效，请重新登录';
+          _syncStage = '';
+          notifyListeners();
+          return;
         }
       }
 
       // 5. 新增条目若未返回 caseid，再拉一次列表补齐映射（用于未来删除）
+      _syncStage = '整理云端记录';
       if (needCaseIdRefresh && _isSameSession(epoch)) {
         try {
           final refreshed = await api.getBookshelf();
@@ -805,24 +889,53 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<int> _pushBook(Novel novel, {int? epoch}) async {
+  Future<int> _pushBook(Novel novel,
+      {int? epoch, int remoteCaseId = 0}) async {
     final expected = epoch ?? _sessionEpoch;
     final progress = _progress[novel.id];
-    final percent = progress == null
-        ? 0
-        : (progress.fraction.clamp(0.0, 1.0) * 100).round().clamp(0, 100).toInt();
-    final caseId = await api.addToBookshelf(
-      articleId: novel.id,
-      articleName: novel.title,
-      classId: _classIds[novel.id] ?? 0,
-      chapterId: progress?.chapterId ?? 0,
-      chapterName: progress?.chapterTitle ?? '',
-      chapterOrder: progress == null ? 0 : progress.chapterIndex + 1,
-      pageId: 0,
-      progress: percent,
-    );
+    final chapterId = progress?.chapterId ?? 0;
+    final chapterName = progress?.chapterTitle ?? '';
+    final chapterOrder = progress == null ? 0 : progress.chapterIndex + 1;
+    var caseId = _caseIds[novel.id] ?? remoteCaseId;
+
+    if (caseId > 0) {
+      // 已在云书架：只更新阅读进度
+      if (progress != null) {
+        await api.updateProgress(
+          caseId: caseId,
+          chapterId: chapterId,
+          chapterName: chapterName,
+          chapterOrder: chapterOrder,
+        );
+      }
+    } else {
+      caseId = await api.addToBookshelf(
+        articleId: novel.id,
+        articleName: novel.title,
+        classId: _classIds[novel.id] ?? 0,
+        chapterId: chapterId,
+        chapterName: chapterName,
+        chapterOrder: chapterOrder,
+        pageId: 0,
+      );
+      if (!loggedIn || expected != _sessionEpoch) return 0;
+      if (caseId > 0) _caseIds[novel.id] = caseId;
+      // 新加入的书若已有进度，补一次进度更新（不阻塞成功判定）
+      if (caseId > 0 && progress != null) {
+        try {
+          await api.updateProgress(
+            caseId: caseId,
+            chapterId: chapterId,
+            chapterName: chapterName,
+            chapterOrder: chapterOrder,
+          );
+        } on ApiException catch (e) {
+          if (e.isAuthError) rethrow;
+          // 进度更新失败不算添加失败，下次同步会重试
+        }
+      }
+    }
     if (!loggedIn || expected != _sessionEpoch) return 0;
-    if (caseId > 0) _caseIds[novel.id] = caseId;
     if (progress != null) {
       _uploadedMs[novel.id] = progress.updatedAt.millisecondsSinceEpoch;
     } else {

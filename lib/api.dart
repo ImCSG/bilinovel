@@ -162,6 +162,14 @@ class BilinovelApi {
   bool _isVersionError(ApiException e) {
     if (e.code != 501 && e.code != 403) return false;
     final msg = e.message;
+    // 登录、设备或签名类提示不是版本问题：例如 501「请更新客户端并重新登录」
+    // 属于登录态失效，若误判成版本错误会触发耗时数十秒的版本探测。
+    if (msg.contains('登录') ||
+        msg.contains('设备') ||
+        msg.contains('签名') ||
+        msg.contains('凭证')) {
+      return false;
+    }
     return msg.contains('版本') ||
         msg.contains('更新') ||
         msg.contains('升级') ||
@@ -719,7 +727,7 @@ class BilinovelApi {
     return result;
   }
 
-  /// 添加书架条目或更新阅读进度（官方接口为 upsert，未登录/已存在等错误做兼容）。
+  /// 添加书架条目（字段与官方 2.0.0 的 AddBookcaseRequest 一致，不含 progress）。
   /// 返回后端回传的 caseid（可用于后续删除）；没有回传时返回 0。
   Future<int> addToBookshelf({
     required int articleId,
@@ -729,14 +737,11 @@ class BilinovelApi {
     String chapterName = '',
     int chapterOrder = 0,
     int pageId = 0,
-    int progress = 0,
   }) async {
-    final safeProgress = progress.clamp(0, 100).toInt();
     final body = <String, dynamic>{
       'articleid': articleId,
       'articlename': articleName.trim(),
       'classid': classId,
-      'progress': safeProgress,
       if (chapterId > 0) 'chapterid': chapterId,
       if (chapterName.trim().isNotEmpty) 'chaptername': chapterName.trim(),
       if (chapterOrder > 0) 'chapterorder': chapterOrder,
@@ -758,6 +763,24 @@ class BilinovelApi {
       }
       rethrow;
     }
+  }
+
+  /// 更新已有云书架条目的阅读进度（字段与官方 2.0.0 的 UpdateProgressRequest 一致）。
+  Future<void> updateProgress({
+    required int caseId,
+    int chapterId = 0,
+    String chapterName = '',
+    int chapterOrder = 0,
+    int pageId = 0,
+  }) async {
+    if (caseId <= 0) return;
+    await _post('client/bilinovel/bookcase/updateProgress', body: {
+      'caseid': caseId,
+      if (chapterId > 0) 'chapterid': chapterId,
+      if (chapterName.trim().isNotEmpty) 'chaptername': chapterName.trim(),
+      if (chapterOrder > 0) 'chapterorder': chapterOrder,
+      if (pageId > 0) 'pageid': pageId,
+    });
   }
 
   /// 删除云书架条目（需要 caseid，来自书架列表）。
