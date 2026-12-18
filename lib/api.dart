@@ -72,6 +72,9 @@ class BilinovelApi {
 
   String? token;
 
+  /// 令牌失效（服务端返回 401）时回调，供 Store 清理本地登录态。
+  void Function()? onAuthExpired;
+
   Future<DeviceProofKey> _getDeviceKey() {
     final cached = _deviceKey;
     if (cached != null) return Future.value(cached);
@@ -104,6 +107,13 @@ class BilinovelApi {
   static bool _isVersionPath(String appPath) =>
       appPath.startsWith('/client/bilinovel/version/');
 
+  /// 完全公开的浏览接口：不携带令牌，避免旧令牌失效时连首页都无法加载。
+  static bool _isPublicPath(String appPath) =>
+      appPath == '/client/bilinovel/novel/getCarousel' ||
+      appPath == '/client/bilinovel/novel/getweekhot' ||
+      appPath == '/client/bilinovel/novel/getRanking' ||
+      appPath == '/client/bilinovel/novel/tags';
+
   /// 登录/注册属于签发令牌的接口：未登录也要带设备签名（token 哈希为空串）。
   static bool _isIssuancePath(String appPath) =>
       appPath == '/client/bilinovel/user/login/challenge' ||
@@ -121,12 +131,15 @@ class BilinovelApi {
   }) async {
     final headers = _baseHeaders();
     final effectiveToken = authToken ?? token;
-    final hasToken = effectiveToken != null && effectiveToken.isNotEmpty;
-    if (hasToken && !_isVersionPath(appPath)) {
+    final rawHasToken = effectiveToken != null && effectiveToken.isNotEmpty;
+    final useToken = rawHasToken &&
+        !_isVersionPath(appPath) &&
+        !_isPublicPath(appPath);
+    if (useToken) {
       headers['Authorization'] = effectiveToken;
     }
     final needProof = _isIssuancePath(appPath) ||
-        (hasToken && !_isVersionPath(appPath));
+        (useToken && !_isVersionPath(appPath));
     if (needProof) {
       try {
         final key = await _getDeviceKey();
@@ -136,7 +149,7 @@ class BilinovelApi {
           query: query,
           contentType: contentType,
           bodyDigest: bodyDigest,
-          token: hasToken && !_isVersionPath(appPath) ? effectiveToken : '',
+          token: useToken ? effectiveToken : '',
           versionCode: _appVersionCode,
         ));
       } catch (_) {
@@ -283,6 +296,10 @@ class BilinovelApi {
             allowVersionRetry: false,
           );
         }
+      }
+      if (e.isAuthError && token != null && token!.isNotEmpty) {
+        token = null;
+        onAuthExpired?.call();
       }
       rethrow;
     }
@@ -521,6 +538,9 @@ class BilinovelApi {
     try {
       final data = await _post('client/bilinovel/user/getuserInfo');
       if (data is Map) return Map<String, dynamic>.from(data);
+    } on ApiException catch (e) {
+      if (e.isAuthError) rethrow;
+      // 其他错误忽略：仅用于展示昵称
     } catch (_) {
       // 忽略：仅用于展示昵称
     }

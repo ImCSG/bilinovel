@@ -230,6 +230,9 @@ class AppState extends ChangeNotifier {
     await state.api.loadVersionCache();
     unawaited(state.api.checkVersionOnStartup());
     state.api.token = prefs.getString('token');
+    state.api.onAuthExpired = () {
+      unawaited(state._handleAuthExpired());
+    };
     final shelfRaw = prefs.getString('shelf');
     if (shelfRaw != null && shelfRaw.isNotEmpty) {
       try {
@@ -331,16 +334,40 @@ class AppState extends ChangeNotifier {
     _syncQueued = false;
     _syncStatus = SyncStatus.idle;
     _syncError = null;
-    userInfo = await api.getUserInfo();
+    try {
+      userInfo = await api.getUserInfo();
+    } on ApiException {
+      userInfo = null;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _handleAuthExpired() async {
+    if (loggedIn) return;
+    userInfo = null;
+    _sessionEpoch++;
+    _syncStatus = SyncStatus.idle;
+    _syncError = '登录已失效，请重新登录';
+    try {
+      await _prefs.remove('token');
+      await _prefs.remove('uname');
+    } catch (_) {}
     notifyListeners();
   }
 
   Future<void> refreshUserInfo() async {
     if (!loggedIn) return;
-    final info = await api.getUserInfo();
-    if (info != null) {
-      userInfo = info;
-      notifyListeners();
+    try {
+      final info = await api.getUserInfo();
+      if (info != null) {
+        userInfo = info;
+        notifyListeners();
+      }
+    } on ApiException catch (e) {
+      if (e.isAuthError) {
+        // _post 内已清空 token 并触发回调；这里兜底确保状态刷新
+        await _handleAuthExpired();
+      }
     }
   }
 
