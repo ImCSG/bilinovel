@@ -80,12 +80,21 @@ class BilinovelApi {
     if (cached != null) return Future.value(cached);
     final pending = _deviceKeyFuture;
     if (pending != null) return pending;
-    final future = DeviceProofKey.load().then((key) {
-      _deviceKey = key;
-      return key;
-    });
+    final future = _loadDeviceKey();
     _deviceKeyFuture = future;
     return future;
+  }
+
+  Future<DeviceProofKey> _loadDeviceKey() async {
+    try {
+      final key = await DeviceProofKey.load();
+      _deviceKey = key;
+      return key;
+    } catch (_) {
+      // 加载失败后允许下次重试，避免长期缓存失败状态
+      _deviceKeyFuture = null;
+      rethrow;
+    }
   }
 
   /// 读取上次自动升级后缓存的版本头。
@@ -153,7 +162,8 @@ class BilinovelApi {
           versionCode: _appVersionCode,
         ));
       } catch (_) {
-        // 设备密钥异常时不发送无效签名头，让服务端给出明确错误
+        // 不要静默丢弃签名头：否则服务端只会返回含糊的“请使用登录设备重新登录”
+        throw ApiException(-1, '设备签名失败，请重试');
       }
     }
     return headers;

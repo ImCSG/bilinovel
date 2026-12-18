@@ -7,6 +7,7 @@ import 'package:pointycastle/api.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:pointycastle/ecc/api.dart';
 import 'package:pointycastle/ecc/curves/prime256v1.dart';
+import 'package:pointycastle/macs/hmac.dart';
 import 'package:pointycastle/signers/ecdsa_signer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -80,7 +81,9 @@ class DeviceProofKey {
 
   /// 对规范化签名串做 SHA256withECDSA（DER 编码），返回 base64url（无填充）。
   String signBase64Url(String message) {
-    final signer = ECDSASigner(SHA256Digest());
+    // 使用 RFC6979 确定性 k：不依赖 pointycastle 的 SecureRandom 注册表，
+    // 避免默认随机数工厂未注册时签名抛异常（此前导致设备签名头缺失）。
+    final signer = ECDSASigner(SHA256Digest(), HMac(SHA256Digest(), 64));
     final priv = ECPrivateKey(d, _curve);
     signer.init(true, PrivateKeyParameter<ECPrivateKey>(priv));
     final sig = signer.generateSignature(
