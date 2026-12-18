@@ -6,7 +6,9 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'device_proof.dart';
 import 'models.dart';
 
 class ApiException implements Exception {
@@ -25,9 +27,19 @@ class ApiException implements Exception {
 /// 所有请求都直接发往 api.readpai.com，不经过任何第三方服务器。
 class BilinovelApi {
   static const String baseUrl = 'https://api.readpai.com/phone/api/';
-  static const String _appVersionCode = '80';
-  static const String _appVersionName = '1.9.7';
+  static const String _defaultVersionCode = '82';
+  static const String _defaultVersionName = '2.0.0';
   static const String _packageName = 'com.linovelib.bilinovel';
+  static const String _prefsVersionCode = 'api_version_code';
+  static const String _prefsVersionName = 'api_version_name';
+
+  /// 当前使用的 App 版本头；服务端提高最低版本时会被自动升级并持久化。
+  String _appVersionCode = _defaultVersionCode;
+  String _appVersionName = _defaultVersionName;
+
+  DeviceProofKey? _deviceKey;
+  Future<DeviceProofKey>? _deviceKeyFuture;
+  Future<bool>? _upgradeFuture;
 
   static const Map<String, String> imageHeaders = {
     'User-Agent':
@@ -44,38 +56,251 @@ class BilinovelApi {
     'Accept-Language': 'zh-CN,zh;q=0.9',
   };
 
-  static const Map<String, String> _headers = {
-    'App-Version-Code': _appVersionCode,
-    'App-Version-Name': _appVersionName,
-    'X-App-Package-Name': _packageName,
-    'Accept-Language': 'zh-CN',
-    'User-Agent': 'okhttp/4.9.3',
-    'Content-Type': 'application/json',
-  };
+  static const String _jsonContentType = 'application/json';
+
+  Map<String, String> _baseHeaders({
+    String? versionCode,
+    String? versionName,
+  }) =>
+      {
+        'App-Version-Code': versionCode ?? _appVersionCode,
+        'App-Version-Name': versionName ?? _appVersionName,
+        'X-App-Package-Name': _packageName,
+        'Accept-Language': 'zh-CN',
+        'User-Agent': 'okhttp/4.9.3',
+        'Content-Type': _jsonContentType,
+      };
 
   String? token;
 
-  Map<String, String> get _requestHeaders => {
-        ..._headers,
-        if (token != null && token!.isNotEmpty) 'Authorization': token!,
-      };
+  Future<DeviceProofKey> _getDeviceKey() {
+    final cached = _deviceKey;
+    if (cached != null) return Future.value(cached);
+    final pending = _deviceKeyFuture;
+    if (pending != null) return pending;
+    final future = DeviceProofKey.load().then((key) {
+      _deviceKey = key;
+      return key;
+    });
+    _deviceKeyFuture = future;
+    return future;
+  }
+
+  /// 读取上次自动升级后缓存的版本头。
+  Future<void> loadVersionCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final code = int.tryParse(prefs.getString(_prefsVersionCode) ?? '');
+      final name = prefs.getString(_prefsVersionName);
+      if (code != null && code >= 82 && name != null && name.isNotEmpty) {
+        _appVersionCode = code.toString();
+        _appVersionName = name;
+      }
+    } catch (_) {
+      // 读取失败时使用内置默认版本
+    }
+  }
+
+  /// version/check 属于匿名接口，不需要设备签名。
+  static bool _isVersionPath(String appPath) =>
+      appPath.startsWith('/client/bilinovel/version/');
+
+  /// 登录/注册属于签发令牌的接口：未登录也要带设备签名（token 哈希为空串）。
+  static bool _isIssuancePath(String appPath) =>
+      appPath == '/client/bilinovel/user/login/challenge' ||
+      appPath == '/client/bilinovel/user/login' ||
+      appPath == '/client/bilinovel/user/register';
+
+  /// 2.0.0 设备证明与签名头（按请求方法、路径、查询、Content-Type、body 摘要构造）。
+  Future<Map<String, String>> _signedHeaders({
+    required String method,
+    required String appPath,
+    required String query,
+    required String contentType,
+    required String bodyDigest,
+    String? authToken,
+  }) async {
+    final headers = _baseHeaders();
+    final effectiveToken = authToken ?? token;
+    final hasToken = effectiveToken != null && effectiveToken.isNotEmpty;
+    if (hasToken && !_isVersionPath(appPath)) {
+      headers['Authorization'] = effectiveToken;
+    }
+    final needProof = _isIssuancePath(appPath) ||
+        (hasToken && !_isVersionPath(appPath));
+    if (needProof) {
+      try {
+        final key = await _getDeviceKey();
+        headers.addAll(DeviceProof(key).headers(
+          method: method,
+          appPath: appPath,
+          query: query,
+          contentType: contentType,
+          bodyDigest: bodyDigest,
+          token: hasToken && !_isVersionPath(appPath) ? effectiveToken : '',
+          versionCode: _appVersionCode,
+        ));
+      } catch (_) {
+        // 设备密钥异常时不发送无效签名头，让服务端给出明确错误
+      }
+    }
+    return headers;
+  }
+
+  bool _isVersionError(ApiException e) {
+    if (e.code != 501 && e.code != 403) return false;
+    final msg = e.message;
+    return msg.contains('版本') ||
+        msg.contains('更新') ||
+        msg.contains('升级') ||
+        msg.contains('过期');
+  }
+
+  /// 版本被服务端判定过旧/无效时重新协商一次，成功返回 true。
+  Future<bool> _autoUpgradeVersion() {
+    final pending = _upgradeFuture;
+    if (pending != null) return pending;
+    final future = _doUpgradeVersion().whenComplete(() {
+      _upgradeFuture = null;
+    });
+    _upgradeFuture = future;
+    return future;
+  }
+
+  Future<bool> _doUpgradeVersion() async {
+    try {
+      final latestName = await _fetchLatestVersionName();
+      if (latestName == null || latestName.isEmpty) return false;
+      final start = int.tryParse(_appVersionCode) ?? 82;
+      for (var code = start + 1; code <= start + 40; code++) {
+        if (await _versionPairWorks(code.toString(), latestName)) {
+          _appVersionCode = code.toString();
+          _appVersionName = latestName;
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(_prefsVersionCode, _appVersionCode);
+            await prefs.setString(_prefsVersionName, _appVersionName);
+          } catch (_) {
+            // 持久化失败不影响本次运行
+          }
+          return true;
+        }
+      }
+    } catch (_) {
+      // 协商失败保留原版本头
+    }
+    return false;
+  }
+
+  Future<dynamic> _rawJsonPost(
+    String path,
+    Map<String, String> headers,
+    String body, {
+    int timeoutSeconds = 20,
+  }) async {
+    final resp = await http
+        .post(Uri.parse('$baseUrl$path'),
+            headers: headers, body: body)
+        .timeout(Duration(seconds: timeoutSeconds));
+    return jsonDecode(utf8.decode(resp.bodyBytes));
+  }
+
+  /// 从 version/check 获取服务端最新版本名（例如 2.0.0）。
+  Future<String?> _fetchLatestVersionName() async {
+    try {
+      final decoded = await _rawJsonPost(
+        'client/bilinovel/version/check',
+        _baseHeaders(),
+        '{}',
+      );
+      if (decoded is Map) {
+        final data = decoded['data'];
+        if (data is Map) {
+          final name = asStr(data['versionName']).trim();
+          if (name.isNotEmpty) return name;
+          final url = asStr(data['appUrl'] ?? data['downloadUrl'] ?? data['url']);
+          final m = RegExp(r'([0-9]+(?:\.[0-9]+){1,3})\.apk').firstMatch(url);
+          if (m != null) return m.group(1);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 用最新版本名逐个尝试版本码，直到主接口返回成功。
+  Future<bool> _versionPairWorks(String code, String name) async {
+    try {
+      final decoded = await _rawJsonPost(
+        'client/bilinovel/novel/getCarousel',
+        _baseHeaders(versionCode: code, versionName: name),
+        '{}',
+      );
+      if (decoded is Map) {
+        final codeNum = asInt(decoded['code'], -1);
+        if (codeNum == 200) return true;
+        final msg = asStr(decoded['msg']);
+        // 非版本类业务错误说明版本头本身已被接受
+        if (codeNum != 501 &&
+            codeNum != 403 &&
+            !msg.contains('版本') &&
+            !msg.contains('更新')) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
 
   Future<dynamic> _post(
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? query,
+    bool allowVersionRetry = true,
   }) async {
+    try {
+      return await _postOnce(path, body: body, query: query);
+    } on ApiException catch (e) {
+      if (allowVersionRetry && _isVersionError(e)) {
+        final upgraded = await _autoUpgradeVersion();
+        if (upgraded) {
+          return _post(
+            path,
+            body: body,
+            query: query,
+            allowVersionRetry: false,
+          );
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<dynamic> _postOnce(
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? query,
+  }) async {
+    final appPath = '/$path';
     Uri uri = Uri.parse('$baseUrl$path');
     if (query != null && query.isNotEmpty) {
       uri = uri.replace(queryParameters: query);
     }
+    final bodyText = jsonEncode(body ?? <String, dynamic>{});
+    final bodyBytes = utf8.encode(bodyText);
+    final headers = await _signedHeaders(
+      method: 'POST',
+      appPath: appPath,
+      query: uri.hasQuery ? uri.query : '',
+      contentType: _jsonContentType,
+      bodyDigest: DeviceProof.bodyDigestForBytes(bodyBytes),
+    );
     http.Response resp;
     try {
       resp = await http
           .post(
             uri,
-            headers: _requestHeaders,
-            body: jsonEncode(body ?? <String, dynamic>{}),
+            headers: headers,
+            body: bodyBytes,
           )
           .timeout(const Duration(seconds: 30));
     } on TimeoutException {
@@ -339,27 +564,63 @@ class BilinovelApi {
 
   /// 上传头像（需登录）。官方客户端用 multipart 表单，
   /// 字段名 `avatar`、文件名 `avatar.jpg`、内容类型 image/jpeg。
-  /// 接口额外要求 X-App-Upload-Timestamp / Nonce / Signature 三个签名头。
+  /// 2.0.0 起同时需要设备证明头与 BNUP2 上传签名头。
   /// 返回 {avatar, avatarUrl}。
-  Future<Map<String, dynamic>> uploadAvatar(Uint8List bytes) async {
+  Future<Map<String, dynamic>> uploadAvatar(
+    Uint8List bytes, {
+    bool allowVersionRetry = true,
+  }) async {
     if (token == null || token!.isEmpty) {
       throw ApiException(401, '请先登录');
     }
+    try {
+      return await _uploadAvatarOnce(bytes);
+    } on ApiException catch (e) {
+      if (allowVersionRetry && _isVersionError(e)) {
+        final upgraded = await _autoUpgradeVersion();
+        if (upgraded) {
+          return uploadAvatar(bytes, allowVersionRetry: false);
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _uploadAvatarOnce(Uint8List bytes) async {
+    const appPath = '/client/bilinovel/user/avatar/upload';
     final uri = Uri.parse('${baseUrl}client/bilinovel/user/avatar/upload');
-    final headers = _requestHeaders..remove('Content-Type');
+    final req = http.MultipartRequest('POST', uri);
+    final multipartContentType =
+        'multipart/form-data; boundary=${req.boundary}';
+    const disposition = 'form-data; name="avatar"; filename="avatar.jpg"';
+    final bodyDigest = DeviceProof.bodyDigestForMultipart([
+      MultipartPartDigest(
+        contentDisposition: disposition,
+        contentType: 'image/jpeg',
+        body: bytes,
+      ),
+    ]);
+    final headers = await _signedHeaders(
+      method: 'POST',
+      appPath: appPath,
+      query: '',
+      contentType: multipartContentType,
+      bodyDigest: bodyDigest,
+    );
+    headers.remove('Content-Type');
+    headers['Content-Type'] = multipartContentType;
     headers.addAll(_uploadSignatureHeaders(
       'POST',
-      '/client/bilinovel/user/avatar/upload',
+      appPath,
       token: token!,
     ));
-    final req = http.MultipartRequest('POST', uri)
-      ..headers.addAll(headers)
-      ..files.add(http.MultipartFile.fromBytes(
-        'avatar',
-        bytes,
-        filename: 'avatar.jpg',
-        contentType: MediaType('image', 'jpeg'),
-      ));
+    req.headers.addAll(headers);
+    req.files.add(http.MultipartFile.fromBytes(
+      'avatar',
+      bytes,
+      filename: 'avatar.jpg',
+      contentType: MediaType('image', 'jpeg'),
+    ));
     http.Response resp;
     try {
       resp = await http.Response.fromStream(

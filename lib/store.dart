@@ -227,6 +227,7 @@ class AppState extends ChangeNotifier {
   static Future<AppState> load() async {
     final prefs = await SharedPreferences.getInstance();
     final state = AppState._(prefs);
+    await state.api.loadVersionCache();
     state.api.token = prefs.getString('token');
     final shelfRaw = prefs.getString('shelf');
     if (shelfRaw != null && shelfRaw.isNotEmpty) {
