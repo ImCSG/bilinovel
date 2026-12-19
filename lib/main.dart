@@ -265,13 +265,16 @@ class _TabSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     return Offstage(
       offstage: !visible,
-      child: TickerMode(
-        enabled: active,
-        child: _FlipLayer(
-          animation: animation,
-          flipping: flipping,
-          flipLeft: flipLeft,
-          child: child,
+      child: IgnorePointer(
+        ignoring: !visible || !active,
+        child: TickerMode(
+          enabled: active,
+          child: _FlipLayer(
+            animation: animation,
+            flipping: flipping,
+            flipLeft: flipLeft,
+            child: child,
+          ),
         ),
       ),
     );
@@ -301,7 +304,7 @@ class _FlipLayer extends StatelessWidget {
         final t = flipping
             ? Curves.easeInOutCubic.transform(animation.value)
             : 0.0;
-        final angle = (flipLeft ? -1 : 1) * (math.pi / 2) * t;
+        final angle = (flipLeft ? 1 : -1) * (math.pi / 2) * t;
         final alignment = flipLeft
             ? Alignment.centerLeft
             : Alignment.centerRight;
@@ -315,18 +318,20 @@ class _FlipLayer extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            // 翻起的书页投射在新页面上的阴影（t=0 时全透明）
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: hingeBegin,
-                  end: hingeEnd,
-                  colors: [
-                    Colors.black.withOpacity(0.22 * (1 - t) * t),
-                    Colors.black.withOpacity(0.06 * (1 - t) * t),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.32, 0.7],
+            // 翻起的书页投射在新页面上的阴影（t=0 时全透明，不拦截触控）
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: hingeBegin,
+                    end: hingeEnd,
+                    colors: [
+                      Colors.black.withOpacity(0.22 * (1 - t) * t),
+                      Colors.black.withOpacity(0.06 * (1 - t) * t),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.32, 0.7],
+                  ),
                 ),
               ),
             ),
@@ -349,26 +354,30 @@ class _FlipLayer extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     child!,
-                    // 翻动过程中的纸面明暗变化
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: hingeBegin,
-                          end: hingeEnd,
-                          colors: [
-                            Colors.black.withOpacity(0.14 * t),
-                            Colors.transparent,
-                            Colors.white.withOpacity(0.10 * t),
-                          ],
-                          stops: const [0.0, 0.45, 1.0],
+                    // 翻动过程中的纸面明暗变化（仅用于绘制，不拦截页面触控）
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: hingeBegin,
+                            end: hingeEnd,
+                            colors: [
+                              Colors.black.withOpacity(0.14 * t),
+                              Colors.transparent,
+                              Colors.white.withOpacity(0.10 * t),
+                            ],
+                            stops: const [0.0, 0.45, 1.0],
+                          ),
                         ),
                       ),
                     ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: Colors.black.withOpacity(0.10 * t),
-                          width: 1,
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Colors.black.withOpacity(0.10 * t),
+                            width: 1,
+                          ),
                         ),
                       ),
                     ),
