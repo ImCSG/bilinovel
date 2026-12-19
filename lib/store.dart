@@ -11,28 +11,28 @@ enum ReaderTheme { paper, sepia, green, night }
 
 extension ReaderThemeX on ReaderTheme {
   String get label => switch (this) {
-        ReaderTheme.paper => '纸白',
-        ReaderTheme.sepia => '羊皮',
-        ReaderTheme.green => '护眼',
-        ReaderTheme.night => '夜间',
-      };
+    ReaderTheme.paper => '纸白',
+    ReaderTheme.sepia => '羊皮',
+    ReaderTheme.green => '护眼',
+    ReaderTheme.night => '夜间',
+  };
 
   int get bg => switch (this) {
-        ReaderTheme.paper => 0xFFF4F1E8,
-        ReaderTheme.sepia => 0xFFF0E4CC,
-        ReaderTheme.green => 0xFFDDE7D8,
-        ReaderTheme.night => 0xFF16181A,
-      };
+    ReaderTheme.paper => 0xFFF4F1E8,
+    ReaderTheme.sepia => 0xFFF0E4CC,
+    ReaderTheme.green => 0xFFDDE7D8,
+    ReaderTheme.night => 0xFF16181A,
+  };
 
   int get fg => switch (this) {
-        ReaderTheme.night => 0xFFB9BDC2,
-        _ => 0xFF1F1D18,
-      };
+    ReaderTheme.night => 0xFFB9BDC2,
+    _ => 0xFF1F1D18,
+  };
 
   int get fgSoft => switch (this) {
-        ReaderTheme.night => 0xFF7E858C,
-        _ => 0xFF6F6A5E,
-      };
+    ReaderTheme.night => 0xFF7E858C,
+    _ => 0xFF6F6A5E,
+  };
 
   /// 暗色模式下每种阅读背景对应的深色配色。
   int bgFor(bool dark) {
@@ -66,10 +66,10 @@ enum ReaderMode { scroll, horizontal, vertical }
 
 extension ReaderModeX on ReaderMode {
   String get label => switch (this) {
-        ReaderMode.scroll => '上下滚动',
-        ReaderMode.horizontal => '左右翻页',
-        ReaderMode.vertical => '上下翻页',
-      };
+    ReaderMode.scroll => '上下滚动',
+    ReaderMode.horizontal => '左右翻页',
+    ReaderMode.vertical => '上下翻页',
+  };
 }
 
 class ReadingProgress {
@@ -88,12 +88,12 @@ class ReadingProgress {
   });
 
   Map<String, dynamic> toJson() => {
-        'chapterId': chapterId,
-        'chapterTitle': chapterTitle,
-        'chapterIndex': chapterIndex,
-        'fraction': fraction,
-        'updatedAt': updatedAt.millisecondsSinceEpoch,
-      };
+    'chapterId': chapterId,
+    'chapterTitle': chapterTitle,
+    'chapterIndex': chapterIndex,
+    'fraction': fraction,
+    'updatedAt': updatedAt.millisecondsSinceEpoch,
+  };
 
   factory ReadingProgress.fromJson(Map<String, dynamic> json) =>
       ReadingProgress(
@@ -180,8 +180,14 @@ class AppState extends ChangeNotifier {
     final id = uid;
     if (id <= 0) return null;
     var url = asStr(info['avatarUrl']).trim();
-    url = url.replaceFirst('https://www.bilinovel.com/', 'https://api.readpai.com/');
-    url = url.replaceFirst('https://www.linovelib.com/', 'https://api.readpai.com/');
+    url = url.replaceFirst(
+      'https://www.bilinovel.com/',
+      'https://api.readpai.com/',
+    );
+    url = url.replaceFirst(
+      'https://www.linovelib.com/',
+      'https://api.readpai.com/',
+    );
     if (url.isEmpty) {
       final bucket = id ~/ 1000;
       url = 'https://api.readpai.com/files/system/avatar/$bucket/$id.jpg';
@@ -191,11 +197,14 @@ class AppState extends ChangeNotifier {
       final parsed = Uri.tryParse(url);
       if (parsed != null) {
         url = parsed
-            .replace(queryParameters: {...parsed.queryParameters, 'v': '$version'})
+            .replace(
+              queryParameters: {...parsed.queryParameters, 'v': '$version'},
+            )
             .toString();
       }
     }
-    if (_avatarBust > 0) url += (url.contains('?') ? '&' : '?') + 't=$_avatarBust';
+    if (_avatarBust > 0)
+      url += (url.contains('?') ? '&' : '?') + 't=$_avatarBust';
     return url;
   }
 
@@ -206,10 +215,14 @@ class AppState extends ChangeNotifier {
   }
 
   // 阅读偏好
-  double get fontScale => (_prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.5).toDouble();
-  double get lineHeight => (_prefs.getDouble('lineHeight') ?? 1.85).clamp(1.4, 2.4).toDouble();
+  double get fontScale =>
+      (_prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.5).toDouble();
+  double get lineHeight =>
+      (_prefs.getDouble('lineHeight') ?? 1.85).clamp(1.4, 2.4).toDouble();
   ReaderTheme get readerTheme =>
-      ReaderTheme.values[(_prefs.getInt('readerTheme') ?? 0).clamp(0, 3).toInt()];
+      ReaderTheme.values[(_prefs.getInt('readerTheme') ?? 0)
+          .clamp(0, 3)
+          .toInt()];
   bool get useSans => _prefs.getBool('useSans') ?? false;
   ReaderMode get readerMode =>
       ReaderMode.values[(_prefs.getInt('readerMode') ?? 0).clamp(0, 2).toInt()];
@@ -219,14 +232,21 @@ class AppState extends ChangeNotifier {
 
   /// 应用整体主题：跟随系统 / 亮色 / 暗色。
   AppThemeSetting get themeSetting =>
-      AppThemeSetting.values[(_prefs.getInt('appTheme') ?? 0).clamp(0, 2).toInt()];
+      AppThemeSetting.values[(_prefs.getInt('appTheme') ?? 0)
+          .clamp(0, 2)
+          .toInt()];
 
-  List<Novel> get shelf =>
-      _shelf.values.toList()..sort((a, b) {
-        final ta = _progress[a.id]?.updatedAt.millisecondsSinceEpoch ?? 0;
-        final tb = _progress[b.id]?.updatedAt.millisecondsSinceEpoch ?? 0;
-        return tb.compareTo(ta);
-      });
+  TabFlipDirection get tabFlipDirection =>
+      TabFlipDirection.values[(_prefs.getInt('tabFlip') ?? 0)
+          .clamp(0, 2)
+          .toInt()];
+
+  List<Novel> get shelf => _shelf.values.toList()
+    ..sort((a, b) {
+      final ta = _progress[a.id]?.updatedAt.millisecondsSinceEpoch ?? 0;
+      final tb = _progress[b.id]?.updatedAt.millisecondsSinceEpoch ?? 0;
+      return tb.compareTo(ta);
+    });
 
   static Future<AppState> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -254,8 +274,9 @@ class AppState extends ChangeNotifier {
         map.forEach((key, value) {
           final id = int.tryParse('$key');
           if (id != null && value is Map) {
-            state._progress[id] =
-                ReadingProgress.fromJson(Map<String, dynamic>.from(value));
+            state._progress[id] = ReadingProgress.fromJson(
+              Map<String, dynamic>.from(value),
+            );
           }
         });
       } catch (_) {}
@@ -610,8 +631,8 @@ class AppState extends ChangeNotifier {
         final localProgress = _progress[novel.id];
         final uploaded = _uploadedMs[novel.id] ?? 0;
         final localMs = localProgress?.updatedAt.millisecondsSinceEpoch ?? 0;
-        final shouldUpload = remoteItem == null ||
-            (localProgress != null && localMs > uploaded);
+        final shouldUpload =
+            remoteItem == null || (localProgress != null && localMs > uploaded);
         if (!shouldUpload) continue;
         uploads.add((novel: novel, remote: remoteItem));
       }
@@ -740,10 +761,13 @@ class AppState extends ChangeNotifier {
   void _scheduleProgressFlush() {
     if (!loggedIn) return;
     _progressTimer?.cancel();
-    _progressTimer = Timer(const Duration(milliseconds: _progressDebounceMs), () {
-      _progressTimer = null;
-      unawaited(_flushProgress());
-    });
+    _progressTimer = Timer(
+      const Duration(milliseconds: _progressDebounceMs),
+      () {
+        _progressTimer = null;
+        unawaited(_flushProgress());
+      },
+    );
   }
 
   Future<void> _flushShelfOps() async {
@@ -889,8 +913,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<int> _pushBook(Novel novel,
-      {int? epoch, int remoteCaseId = 0}) async {
+  Future<int> _pushBook(Novel novel, {int? epoch, int remoteCaseId = 0}) async {
     final expected = epoch ?? _sessionEpoch;
     final progress = _progress[novel.id];
     final chapterId = progress?.chapterId ?? 0;
@@ -986,8 +1009,7 @@ class AppState extends ChangeNotifier {
       chapterTitle: title,
       chapterIndex: order > 0 ? order - 1 : 0,
       fraction: fraction,
-      updatedAt: item.updatedAt ??
-          DateTime.fromMillisecondsSinceEpoch(0),
+      updatedAt: item.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
 
@@ -999,11 +1021,14 @@ class AppState extends ChangeNotifier {
     final cover = local.cover.isNotEmpty ? local.cover : cloud.cover;
     final intro = local.intro.isNotEmpty ? local.intro : cloud.intro;
     final words = local.words > 0 ? local.words : cloud.words;
-    final lastUpdate =
-        local.lastUpdate.isNotEmpty ? local.lastUpdate : cloud.lastUpdate;
-    final lastChapter =
-        local.lastChapter.isNotEmpty ? local.lastChapter : cloud.lastChapter;
-    final changed = title != local.title ||
+    final lastUpdate = local.lastUpdate.isNotEmpty
+        ? local.lastUpdate
+        : cloud.lastUpdate;
+    final lastChapter = local.lastChapter.isNotEmpty
+        ? local.lastChapter
+        : cloud.lastChapter;
+    final changed =
+        title != local.title ||
         author != local.author ||
         cover != local.cover ||
         intro != local.intro ||
@@ -1140,6 +1165,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setTabFlipDirection(TabFlipDirection value) async {
+    await _prefs.setInt('tabFlip', value.index);
+    notifyListeners();
+  }
+
   /// 系统亮暗变化时通知所有订阅页面刷新主题。
   void refreshTheme() => notifyListeners();
 }
@@ -1152,6 +1182,17 @@ enum AppThemeSetting {
 
   const AppThemeSetting(this.label);
   final String label;
+}
+
+/// 底栏切换的翻页方向。auto 按标签顺序自适应：向右切换从右翻，向左切换从左翻。
+enum TabFlipDirection {
+  auto('自动', '自动适应：向右切换标签时书页从右翻过，向左切换时从左翻过。'),
+  left('左翻', '左翻：切换标签时书页从右向左翻过。'),
+  right('右翻', '右翻：切换标签时书页从左向右翻过。');
+
+  const TabFlipDirection(this.label, this.description);
+  final String label;
+  final String description;
 }
 
 class ChapterCache {
@@ -1170,15 +1211,15 @@ class ChapterCache {
   }
 }
 
-
 /// 向下提供全局 AppState。
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child})
-      : super(notifier: state);
+    : super(notifier: state);
 
   static AppState of(BuildContext context, {bool listen = true}) {
     if (!listen) {
-      final element = context.getElementForInheritedWidgetOfExactType<AppScope>();
+      final element = context
+          .getElementForInheritedWidgetOfExactType<AppScope>();
       return (element!.widget as AppScope).notifier!;
     }
     return context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
